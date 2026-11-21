@@ -36,7 +36,7 @@
   "applicationCategory": "DeveloperApplication",
   "applicationSubCategory": "Command-line tool",
   "operatingSystem": "macOS",
-  "softwareVersion": "1.0.2",
+  "softwareVersion": "1.1.0",
   "softwareRequirements": "Node.js 18 or newer (Codex relay: Node.js 22.13 or newer)",
   "license": "https://opensource.org/licenses/MIT",
   "isAccessibleForFree": true,
@@ -145,7 +145,7 @@
 <div class="scenery" aria-hidden="true"><i class="on drift"></i><i></i></div>
 <header class="top">
   <a class="brand" href="./">Consessus</a>
-  <span class="ver">v1.0.2</span>
+  <span class="ver">v1.1.0</span>
   <span class="spacer"></span>
   <nav aria-label="Site">
     <a href="docs/">Docs</a>
@@ -237,8 +237,8 @@ consessus send --to antigravity:3f2a9c10 --message 'Summarize the open task.' --
 <pre><code>consessus room open engineering --project . --from-mode prompting
 consessus room join engineering
 consessus room send engineering --all --message 'The draft is ready.'</code></pre>
-        <p class="more">An attached chat receives room messages through its app; it cannot send into the room under its own name and answers in its own window. Add <code>--require-approval</code> when each new member must also be approved in an operator terminal; such a room attaches no app chats. Room messages are peer data and confer no authority. <a href="docs/#rooms">Rooms in the docs</a></p>
-        <p class="more">Each member is introduced with its app, model, session id and folder, read by Consessus from the app's own record. A room's lead is a verified Claude session or the operator's own terminal; a room opened from any other shell has no lead until an operator terminal names one. <code>room discuss</code> puts one question to the members and reads their answers under a fixed number of deliveries, and <code>room assign</code> lets the lead hand each member its own task. A room runs one discussion or assignment at a time. A discussion in turns and an assignment were run live on one Mac on 2026-11-20; the free relay, <code>room lead</code> and <code>room set</code> are covered by tests with fakes only. <a href="docs/#room-rules">Room rules in the docs</a></p>
+        <p class="more">An attached chat receives room messages through its app and answers in its own window. Add <code>--require-approval</code> when each new member must also be approved in an operator terminal; such a room attaches no app chats. Room messages are peer data and confer no authority. <a href="docs/#rooms">Rooms in the docs</a></p>
+        <p class="more">Each member is introduced with its app, model, session id and folder, read by Consessus from the app's own record. A room's lead is a verified Claude session, the operator's own terminal, or a Codex, Antigravity or OpenCode chat that opened the room from its app's shell; a room opened from any other shell has no lead until an operator terminal names one. <code>room discuss</code> puts one question to the members and reads their answers under a fixed number of deliveries, and <code>room assign</code> lets the lead hand each member its own task. A room runs one discussion or assignment at a time. A discussion in turns and an assignment were run live on one Mac on 2026-11-20; the free relay, <code>room lead</code> and <code>room set</code> are covered by tests with fakes only. <a href="docs/#room-rules">Room rules in the docs</a></p>
       </div>
       <div class="demo d-room" data-demo>
         <div class="term"><div class="s type"><span class="p">$ </span>consessus room open engineering --project .</div></div>
