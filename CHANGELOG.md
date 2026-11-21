@@ -22,6 +22,10 @@
 - A shell that may read the room store but not write it (an agent's shell in a sandbox) can now read a room, `room grants` included. Before, every read took the store's lock and failed there.
 - A chat that leads and is no longer open in its app hands the room back to the opener, with a line in the journal, as a session that leaves does. The opener chat is seated again when it is listed again.
 
+### Known problem
+
+- ChatGPT / Codex desktop app 26.1117.41037 opens no local IPC socket, so the Codex desktop channel does not work with it. 26.1111.71025 works; `docs/COMPATIBILITY.md` says where OpenAI serves that build and how to check the file.
+
 ### Status
 
 - The attached chat as lead and the four plan commands are covered by tests with fake members only. The chat-id variable was seen in live shells of Antigravity and OpenCode on one Mac on 2026-11-21 and held a chat id; for Codex only its name was found in the app's binary; none of this was run live from inside Codex, Antigravity or OpenCode yet.
