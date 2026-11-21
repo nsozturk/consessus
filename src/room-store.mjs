@@ -263,7 +263,13 @@ export function openRoomStore() {
 
   ensureDirectories();
   return {
-    readRoom: name => transact(tx => tx.readRoom(name)),
+    // A caller that may read the store but not write it (an agent's shell in a sandbox) cannot take the lock. Each
+    // room file is replaced whole, so a read without the lock sees one complete state: the one before a write in
+    // flight, or the one after it. Only this read does that; every write still needs the lock.
+    readRoom: name => {
+      try { return transact(tx => tx.readRoom(name)); }
+      catch (error) { if (!["EPERM", "EACCES", "EROFS"].includes(error?.code)) throw error; return readRoom(name); }
+    },
     listRooms: () => transact(tx => tx.listRooms()),
     transact,
   };

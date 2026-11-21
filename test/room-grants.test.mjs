@@ -254,3 +254,26 @@ test("the store keeps plans and refuses a room file whose plans are not plans", 
     assert.equal(saves(bad), false, JSON.stringify(bad).slice(0, 80));
   }
 });
+
+test("a shell that may read the store but not write it still reads a room and its approvals; it writes nothing", within, t => {
+  const dir = fs.mkdtempSync(path.join(scratch, "ro-"));
+  const previous = process.env.CONSESSUS_HOME, home = path.join(dir, "home");
+  process.env.CONSESSUS_HOME = home;
+  t.after(() => { fs.chmodSync(home, 0o700); if (previous === undefined) delete process.env.CONSESSUS_HOME; else process.env.CONSESSUS_HOME = previous; fs.rmSync(dir, { recursive: true, force: true }); });
+  const project = fs.realpathSync(dir), TS = "2026-01-01T00:00:00.000Z";
+  const saved = { room: "demo", project, controller: { address: "uds:/fixture/control.sock", pid: 42, sessionId: "fixture-session" }, initiator: "claude:host", lead: "claude:host", ts: TS,
+    members: [{ id: "claude:host", kind: "claude", sessionId: "host", address: "uds:/fixture/1.sock", pid: 101, cwd: project, procStart: "s", state: "member", ts: TS }],
+    plans: [{ id: "p1", text: "t", by: "claude:host", ts: TS, grant: { by: "operator-terminal", ts: TS, until: "2026-01-01T12:00:00.000Z" } }] };
+  openRoomStore().transact(tx => tx.saveRoom(saved));
+  // The folder can be read and entered, not written: the lock cannot be taken.
+  fs.chmodSync(home, 0o500);
+  const store = openRoomStore();
+  assert.throws(() => store.transact(tx => tx.readRoom("demo")), error => ["EPERM", "EACCES"].includes(error.code));
+  assert.deepEqual(store.readRoom("demo"), saved);
+  assert.equal(store.readRoom("absent"), undefined);
+  const rooms = createRooms({ store, identity: {}, wall: () => Date.parse("2026-01-01T06:00:00.000Z") });
+  assert.deepEqual(rooms.grants("demo").plans.map(plan => [plan.plan, plan.state]), [["p1", "approved"]]);
+  assert.throws(() => store.transact(tx => tx.saveRoom({ ...saved, lead: "claude:other" })), error => ["EPERM", "EACCES"].includes(error.code));
+  fs.chmodSync(home, 0o700);
+  assert.equal(openRoomStore().readRoom("demo").lead, "claude:host");
+});
