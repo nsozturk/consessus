@@ -15,6 +15,7 @@ import { openAgentInbox, waitForAgentInbox } from "../src/agent-inbox.mjs";
 import { openOpencodeDelivery } from "../src/opencode-delivery.mjs";
 import { openAntigravityDelivery } from "../src/antigravity-delivery.mjs";
 import { checkVersions, formatDoctor } from "../src/doctor.mjs";
+import { probeChannels, codexBundleCheck, formatProbe } from "../src/compat.mjs";
 import { listSessions, formatSessions } from "../src/sessions.mjs";
 import { readProfile } from "../src/member-profile.mjs";
 import { watchSessions, formatWatchEvent } from "../src/watch.mjs";
@@ -59,6 +60,9 @@ ${BOLD}COMMANDS:${RESET}
   ${GREEN}sessions${RESET} [--project <dir>] [--json]  List open sessions of Claude, Codex, Antigravity and OpenCode, with mode and model
   ${GREEN}watch${RESET} [--project <dir>]             Print a line whenever a session appears, goes away or changes state
   ${GREEN}doctor${RESET}                      Compare installed app and CLI versions with the tested ones
+         [--probe] [--codex-app <path>.app]   Also check each app's channel (nothing is sent) and whether a Codex
+                                     desktop build has the IPC messages Consessus uses; exit 1 if it lacks them.
+                                     --codex-app checks a build that is downloaded but not installed
   ${CYAN}list${RESET}                                Discover all active Claude Code / Desktop sessions
   ${CYAN}send${RESET} --to <target> --message <text>   Send a cross-session message to a running session
   ${CYAN}stream${RESET} [--to <target>]                Live-tail saved transcript entries and tool calls
@@ -613,9 +617,15 @@ async function main() {
         onChange: event => process.stdout.write(formatWatchEvent(event) + "\n") });
       break;
     }
-    case "doctor":
+    case "doctor": {
       process.stdout.write(formatDoctor(await checkVersions()));
+      if (args.probe === true) {
+        const codex = codexBundleCheck(typeof args["codex-app"] === "string" ? path.resolve(args["codex-app"]) : undefined);
+        process.stdout.write(formatProbe({ channels: await probeChannels(), codex }));
+        if (codex.status === "missing") process.exitCode = 1;
+      }
       break;
+    }
     case "list":
     case "ls":
       await handleList(args);
