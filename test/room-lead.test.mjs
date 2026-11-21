@@ -115,7 +115,7 @@ test("the opener, the current lead and an operator terminal may change the lead"
   f.as(undefined);
   assert.equal((await f.rooms.setLead("work", f.guest.id, { operator: true })).lead, f.guest.id);
   // The shell member is whoever runs a command in the folder: not even an operator terminal can make it lead.
-  await assert.rejects(f.rooms.setLead("work", "local-shell", { operator: true }), /must be a verified Claude session or the operator's terminal/);
+  await assert.rejects(f.rooms.setLead("work", "local-shell", { operator: true }), /must be a verified Claude session, an attached chat or the operator's terminal/);
   // Every change is journaled with ids only, and announced to the socket members only.
   assert.deepEqual(leadEvents(f).map(row => [row.memberId, row.reason]), [
     [f.guest.id, "set by the opener"], [f.other.id, "handed over by the lead"], [f.host.id, "set by the opener"],
@@ -144,8 +144,8 @@ test("no other caller changes the lead", within, async t => {
   // A member that is neither the opener nor the lead, even naming itself.
   await refused(f.other, /Only the room's opener, its current lead or an operator terminal/);
   // A shell in the folder and a member of another kind are not verified Claude sessions: they change no lead.
-  await refused(f.shell, /Only a verified Claude session or an operator terminal/);
-  await refused(f.socketCodex, /Only a verified Claude session or an operator terminal/);
+  await refused(f.shell, /Only a verified session or an operator terminal/);
+  await refused(f.socketCodex, /Only a verified session or an operator terminal/);
   // A verified session that is not a member, and a caller with no session at all.
   await refused(f.stranger, /not a current room member/);
   await refused(undefined, /No verified session/);
@@ -166,12 +166,15 @@ test("no other caller changes the lead", within, async t => {
   assert.equal(leadEvents(f).length, 1);
 });
 
-test("the new lead must be a current member that can act for itself; an attached chat is refused with the reason", within, async t => {
+test("the new lead must be a current member that can lead: a Claude session, an attached chat or the operator's terminal", within, async t => {
   const f = await room(t);
   for (const options of [{}, { operator: true }]) {
-    await assert.rejects(f.rooms.setLead("work", X, options), /An attached chat cannot be room lead: it has no session of its own to run a command from/);
-    await assert.rejects(f.rooms.setLead("work", "talk-1", options), /An attached chat cannot be room lead/);
-    await assert.rejects(f.rooms.setLead("work", f.socketCodex.id, options), /must be a verified Claude session or the operator's terminal/);
+    // An attached chat may be named lead, by its member id or its chat id; the opener takes the room back.
+    assert.equal((await f.rooms.setLead("work", X, options)).lead, X);
+    assert.equal((await f.rooms.setLead("work", f.host.id, options)).lead, f.host.id);
+    assert.equal((await f.rooms.setLead("work", "talk-1", options)).lead, "antigravity:talk-1");
+    assert.equal((await f.rooms.setLead("work", f.host.id, options)).lead, f.host.id);
+    await assert.rejects(f.rooms.setLead("work", f.socketCodex.id, options), /must be a verified Claude session, an attached chat or the operator's terminal/);
     await assert.rejects(f.rooms.setLead("work", f.stranger.id, options), /not a unique current room member/);
     await assert.rejects(f.rooms.setLead("work", "", options), /Use room lead <room> <member>/);
     await assert.rejects(f.rooms.setLead("work", undefined, options), /Use room lead <room> <member>/);
@@ -181,7 +184,8 @@ test("the new lead must be a current member that can act for itself; an attached
   f.as(f.host);
   await assert.rejects(f.rooms.setLead("work", f.other.id), /not a unique current room member/);
   assert.equal(f.stored().lead, f.host.id);
-  assert.deepEqual(leadEvents(f), []);
+  // Four changes for each kind of caller above; no refusal left a line.
+  assert.equal(leadEvents(f).length, 8);
   // A member's text never reaches an error or the journal: errors name no id at all.
   await assert.rejects(f.rooms.setLead("work", "secret words of a member"), error => !/secret/.test(error.message));
 });
@@ -237,14 +241,17 @@ test("a lead that leaves after the opener left: the room goes back to the opener
 
 test("a stored lead is checked each time it is read: one that is not an eligible current member means the opener", within, async t => {
   const f = await room(t);
-  for (const lead of [X, f.socketCodex.id, f.stranger.id, "", 7, null, ["claude:guest"], { id: f.guest.id }]) {
+  for (const lead of [f.socketCodex.id, f.stranger.id, "", 7, null, ["claude:guest"], { id: f.guest.id }]) {
     f.patch(next => { next.lead = lead; });
     assert.equal(leadOf(f.stored()), f.host.id);
     assert.equal(f.rooms.status("work").lead, f.host.id);
   }
-  // A chat stays a chat whatever kind the file gives it.
-  f.patch(next => { next.lead = X; next.members.find(member => member.id === X).kind = "claude"; });
+  // An attached chat leads while it is a member, and only then.
+  f.patch(next => { next.lead = X; });
+  assert.equal(leadOf(f.stored()), X);
+  f.patch(next => { next.members.find(member => member.id === X).state = "left"; });
   assert.equal(leadOf(f.stored()), f.host.id);
+  f.patch(next => { next.members.find(member => member.id === X).state = "member"; });
   f.patch(next => { next.lead = f.guest.id; next.members.find(member => member.id === f.guest.id).state = "left"; });
   assert.equal(leadOf(f.stored()), f.host.id);
   f.patch(next => { next.lead = f.other.id; });
@@ -272,12 +279,13 @@ test("a stored lead is checked each time it is read: one that is not an eligible
   // A room written before rooms had a lead.
   f.patch(next => { delete next.lead; });
   assert.equal(leadOf(f.stored()), f.host.id);
-  // A chat that was written in as lead does not get the lead's rights or its mark.
+  // A chat written in as lead is the lead: nobody else has the lead's rights, the opener included.
   f.patch(next => { next.lead = X; });
-  f.as(f.other);
-  await assert.rejects(f.rooms.set("work", { discussion: "free" }), /Only the room lead or an operator terminal/);
-  f.as(f.host);
-  assert.deepEqual((await f.rooms.set("work", { discussion: "free" })).discussion, { mode: "free" });
+  for (const caller of [f.other, f.host]) {
+    f.as(caller);
+    await assert.rejects(f.rooms.set("work", { discussion: "free" }), /Only the room lead or an operator terminal/);
+  }
+  assert.deepEqual((await f.rooms.set("work", { discussion: "free", operator: true })).discussion, { mode: "free" });
 });
 
 test("a change of lead reaches an attached chat with the next message, in the roster header", within, async t => {

@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { claim, openPrivate, privatePath, unlinkIfPresent } from "./agent-inbox.mjs";
 import { stateHome } from "./home.mjs";
 import { isProfile } from "./member-profile.mjs";
-import { MAX_FREE_MESSAGES } from "./rooms.mjs";
+import { MAX_FREE_MESSAGES, MAX_PLANS, MAX_PLAN_CHARS } from "./rooms.mjs";
 
 const { O_RDONLY, O_RDWR, O_APPEND, O_CREAT } = fs.constants;
 const roomName = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
@@ -20,6 +20,13 @@ const isDiscussion = value => record(value) && (value.mode === "turns" ? value.m
   : value.mode === "free" && (value.maxMessages === undefined
     || (Number.isInteger(value.maxMessages) && value.maxMessages >= 1 && value.maxMessages <= MAX_FREE_MESSAGES)));
 
+// A plan and the owner's approval of it. Whether an approval is still live is decided on every read, never here.
+const stamp = value => record(value) && nonempty(value.by) && timestamp(value.ts);
+const isPlan = plan => record(plan) && typeof plan.id === "string" && /^p[1-9]\d{0,5}$/.test(plan.id)
+  && nonempty(plan.text) && plan.text.length <= 4 * MAX_PLAN_CHARS && nonempty(plan.by) && timestamp(plan.ts)
+  && (plan.grant === undefined || (stamp(plan.grant) && timestamp(plan.grant.until)))
+  && (plan.revoked === undefined || stamp(plan.revoked));
+
 function isRoom(room) {
   return record(room) && nonempty(room.room) && roomName.test(room.room) && absolute(room.project)
     && record(room.controller) && nonempty(room.controller.address) && nonempty(room.controller.sessionId)
@@ -27,6 +34,8 @@ function isRoom(room) {
     && nonempty(room.initiator) && timestamp(room.ts) && Array.isArray(room.members)
     // Both are absent in rooms written before a room had a lead. Whether the lead is an eligible member is checked on use.
     && (room.lead === undefined || nonempty(room.lead)) && (room.discussion === undefined || isDiscussion(room.discussion))
+    && (room.plans === undefined || (Array.isArray(room.plans) && room.plans.length <= MAX_PLANS && room.plans.every(isPlan)
+      && new Set(room.plans.map(plan => plan.id)).size === room.plans.length))
     && room.members.every(member => record(member) && nonempty(member.id) && nonempty(member.kind)
       // A chat attached from another app's list has no socket or process of its own.
       && (member.transport === "app" ? nonempty(member.sessionId) && member.address === undefined && member.pid === undefined

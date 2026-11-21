@@ -234,6 +234,13 @@ export function createRoomIdentity({ sessionsDir = SESSIONS_DIR, callerPid = pro
     return matches[0];
   }
 
+  // The signed app whose process tree the caller runs in ("codex", "antigravity", ...), or null for none.
+  async function callerApp() {
+    const processes = await readProcesses();
+    if (!processes.has(callerPid)) throw new Error("Room caller process tree is unavailable");
+    return (await host(processes, callerPid, signedApp))?.app.kind ?? null;
+  }
+
   return {
     async discover(project) {
       const rows = scoped(canonicalProject(project));
@@ -272,11 +279,8 @@ export function createRoomIdentity({ sessionsDir = SESSIONS_DIR, callerPid = pro
       if (!matches.length) throw new Error("Room caller has no verified registered endpoint in its ancestry");
       return matches[0];
     },
-    async isAgentCaller() {
-      const processes = await readProcesses();
-      if (!processes.has(callerPid)) throw new Error("Room caller process tree is unavailable");
-      return Boolean(await host(processes, callerPid, signedApp));
-    },
+    callerApp,
+    isAgentCaller: async () => await callerApp() !== null,
     async isLive(member) {
       const row = registryRecord(sessionsDir, member?.pid, uid);
       if (!row || row.sessionId !== member.sessionId || row.cwd !== member.cwd

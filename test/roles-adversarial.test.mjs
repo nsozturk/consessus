@@ -223,12 +223,13 @@ test("guard: a room file edited by hand moves the lead only to a member that cou
   const s = realStore(t);
   const lead = change => { const room = s.read(change); return room && leadOf(room); };
   // The store accepts any text as the lead; what is done with it is decided on every read.
-  for (const value of [X, "claude:gone", "claude:nobody", "claude:hos", "claude:host ", "CLAUDE:GUEST", "local-shell", "local-operator", "claude:guest\n"]) {
+  for (const value of ["claude:gone", "claude:nobody", "claude:hos", "claude:host ", "CLAUDE:GUEST", "local-shell", "local-operator", "claude:guest\n"]) {
     assert.equal(lead(room => { room.lead = value; }), "claude:host");
   }
   for (const value of ["", 7, null, ["claude:guest"], { id: "claude:guest" }]) assert.equal(lead(room => { room.lead = value; }), undefined);
-  // A chat that the file calls a Claude session, or gives a socket, is still not the lead while it is an attached chat.
-  assert.equal(lead(room => { room.lead = X; room.members[3].kind = "claude"; }), "claude:host");
+  // An attached chat may lead, as itself; one that left does not.
+  assert.equal(lead(room => { room.lead = X; }), X);
+  assert.equal(lead(room => { room.lead = X; room.members[3].state = "left"; }), "claude:host");
   assert.equal(lead(room => { room.lead = X; Object.assign(room.members[3], { address: "uds:/fixture/9.sock", pid: 9 }); }), undefined);
   // What an edit can do: name another current Claude member. That is what `room lead` from a terminal does too;
   // the store has no way to tell who wrote the file (see the report: any process of the same user can write it).
@@ -586,8 +587,9 @@ test("guard: a profile that names another app, another label or a member's id as
   assert.equal(labels[X], "Claude \u00b7 claude-fable-5-2 (codex:thread-1)");
   assert.equal(labels["claude:guest"], "Claude \u00b7 claude:host (claude:guest)");
   assert.equal(labels["claude:host"], "Claude \u00b7 claude:host (claude:host) (room lead)");
-  // Such a chat is still not a session: it cannot lead and cannot be the caller of anything.
-  await assert.rejects(f.rooms.setLead("work", X), /An attached chat cannot be room lead/);
+  // Such a chat is still a chat: named lead, it leads under its own id, whatever its profile says.
+  assert.equal((await f.rooms.setLead("work", X)).lead, X);
+  assert.equal((await f.rooms.setLead("work", "claude:host")).lead, "claude:host");
   // A profile the store would refuse is not shown at all.
   for (const profile of [{ app: "codex", label: "Claude (room lead)", title: "", model: { id: "unknown", source: "unknown" } }, { ...sanitizeProfile("codex"), label: "Codex\n- x" },
     { ...sanitizeProfile("codex"), model: { id: "m (room lead)", source: "app-record" } }, { ...sanitizeProfile("codex"), extra: "(room lead)" }, "(room lead)", ["x"]]) {

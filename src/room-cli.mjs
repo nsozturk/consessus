@@ -100,6 +100,18 @@ export function localMemberIds({ tty, requireApproval }) {
   return [...(tty ? ["local-operator"] : []), ...(requireApproval === true ? [] : ["local-shell"])];
 }
 
+// The id an app puts into the environment of the shell it runs for one of its chats. A command acts as an attached
+// chat only when the app whose signed process tree it runs in (`hostKind`, from codesign, never from the caller)
+// is the app of that variable, and the id names a current attached member. The variable alone proves nothing: any
+// shell can set it. What is left is another chat of the same app naming its sibling, which nothing here can tell apart.
+const CHAT_ENV = { codex: "CODEX_THREAD_ID", antigravity: "ANTIGRAVITY_CONVERSATION_ID", opencode: "OPENCODE_SESSION_ID" };
+export function appCallerMember(room, { env, hostKind }) {
+  const id = Object.hasOwn(CHAT_ENV, hostKind) ? env?.[CHAT_ENV[hostKind]] : undefined;
+  if (typeof id !== "string" || !id) return undefined;
+  const member = room?.members.find(member => member.id === `${hostKind}:${id}`);
+  return member?.state === "member" && member.transport === "app" ? member : undefined;
+}
+
 // A flag given a value has swallowed the next word, and a number given none would otherwise read as 1.
 export function discussOptions(args) {
   const number = key => {
@@ -155,8 +167,8 @@ export async function handleRoomCommand(args) {
   const fromMode = args["from-mode"];
   if (fromMode !== undefined) validateSenderMode(fromMode);
   if (args["codex-thread"] !== undefined) throw new Error("--codex-thread is no longer needed: room open attaches the project's open Codex chats itself");
-  if (!["open", "join", "approve", "deny", "status", "members", "leave", "send", "discuss", "assign", "lead", "set"].includes(action)) {
-    throw new Error("Use room open, join, approve, deny, status, members, leave, send, discuss, assign, lead or set");
+  if (!["open", "join", "approve", "deny", "status", "members", "leave", "send", "discuss", "assign", "lead", "set", "plan", "grant", "revoke", "grants"].includes(action)) {
+    throw new Error("Use room open, join, approve, deny, status, members, leave, send, discuss, assign, lead, set, plan, grant, revoke or grants");
   }
   const peers = createRoomIdentity();
   const operatorTty = async () => hasOwnerTty() && !await peers.isAgentCaller();
@@ -164,6 +176,7 @@ export async function handleRoomCommand(args) {
     throw new Error("Room confirmation requires an operator terminal (/dev/tty) outside the agent");
   }
   const store = openRoomStore();
+  const appCaller = async room => appCallerMember(room, { env: process.env, hostKind: await peers.callerApp().catch(() => null) });
   const hasExplicitPeer = from.address !== undefined || from.sessionId !== undefined;
   const identity = {
     ...peers,
@@ -172,6 +185,8 @@ export async function handleRoomCommand(args) {
       catch (error) {
         if (hasExplicitPeer || !projectContains(project, process.cwd())) throw error;
         const room = store.readRoom(name);
+        const chat = await appCaller(room);
+        if (chat) return chat;
         const ids = localMemberIds({ tty: await operatorTty(), requireApproval: room?.requireApproval });
         const operator = room?.members.find(p => ids.includes(p.id));
         if (!operator || operator.state !== "member" || !await peers.isLive(operator)) throw error;
@@ -215,6 +230,9 @@ export async function handleRoomCommand(args) {
   // An operator terminal may change the lead and the setting without being a member; everyone else is checked in the room.
   if (action === "lead") return print(await rooms.setLead(name, memberId, { ...from, operator: await operatorTty() }));
   if (action === "set") return print(await rooms.set(name, { ...from, ...settingOptions(args), operator: await operatorTty() }));
+  if (action === "grants") return print(rooms.grants(name));
+  if (action === "plan") return print(await rooms.plan(name, { ...from, text: args.message ?? memberId, operator: await operatorTty() }));
+  if (action === "grant" || action === "revoke") return print(await rooms[action](name, memberId, { ...from, operator: await operatorTty() }));
   if (action === "assign") {
     // The first Ctrl-C stops waiting, prints what was read and releases the room; a second one quits as usual.
     const stop = new AbortController();
@@ -286,6 +304,8 @@ export async function handleRoomCommand(args) {
     let found = {};
     try { found = await rooms.refresh(name); }
     catch { console.error("The apps' open chats could not be read; they are tried again shortly"); }
+    // Opened from an app's shell: the chat that ran the command leads the room.
+    if (!initiator) { const chat = await appCaller(store.readRoom(name)); if (chat) rooms.seatOpener(name, chat.id); }
     print(summary(store.readRoom(name), found.skipped ? { note: `Open chats of other apps were not attached: ${found.skipped}.` } : {}));
     let tick = 0;
     const heartbeat = setInterval(async () => {
