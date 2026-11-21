@@ -60,7 +60,7 @@ const states = f => Object.fromEntries(f.rooms.grants("work").plans.map(plan => 
 test("a command acts as an attached chat only when the signed app and that app's own variable name a current chat", within, () => {
   const member = (id, extra = {}) => ({ id, state: "member", transport: "app", ...extra });
   const roomOf = { members: [member(X), member(Y), member("opencode:ses_1"), member("codex:gone", { state: "left" }),
-    { id: "codex:peer", state: "member" }, member("codex:__proto__")] };
+    { id: "codex:peer", state: "member" }, member("codex:__proto__"), member("codex:talk-1")] };
   const who = (hostKind, env) => appCallerMember(roomOf, { env, hostKind })?.id;
   assert.equal(who("codex", { CODEX_THREAD_ID: "thread-1" }), X);
   assert.equal(who("antigravity", { ANTIGRAVITY_CONVERSATION_ID: "talk-1" }), Y);
@@ -69,6 +69,7 @@ test("a command acts as an attached chat only when the signed app and that app's
   const all = { CODEX_THREAD_ID: "thread-1", ANTIGRAVITY_CONVERSATION_ID: "talk-1", OPENCODE_SESSION_ID: "ses_1" };
   assert.equal(who("codex", { ...all, CODEX_THREAD_ID: "ses_1" }), undefined);
   assert.equal(who("codex", { ANTIGRAVITY_CONVERSATION_ID: "talk-1", OPENCODE_SESSION_ID: "ses_1" }), undefined);
+  assert.equal(who("codex", { CODEX_THREAD_ID: "talk-1" }), "codex:talk-1");
   // No signed app, a Claude session, or a name that is not an app: the variables say nothing.
   for (const hostKind of [null, undefined, "claude", "controller", "__proto__", "constructor", "toString", "CODEX", ""]) assert.equal(who(hostKind, all), undefined);
   // A chat that left, a socket member of the same kind, an unknown id, an id that is not text.
@@ -214,6 +215,7 @@ test("an assignment names the plans that are approved right now, and tells the c
   await f.rooms.grant("work", "p1");
   assert.match(await told(), /approval for plan p1, p2:/);
   await f.rooms.revoke("work", "p1");
+  assert.match(await told(), /approval for plan p2:/);
   f.time.now += GRANT_MS;
   assert.match(await told(), asks);
   // The wording itself: the ids are the only part that varies, and a task cannot add one.
