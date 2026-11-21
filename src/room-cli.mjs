@@ -304,8 +304,10 @@ export async function handleRoomCommand(args) {
     let found = {};
     try { found = await rooms.refresh(name); }
     catch { console.error("The apps' open chats could not be read; they are tried again shortly"); }
-    // Opened from an app's shell: the chat that ran the command leads the room.
-    if (!initiator) { const chat = await appCaller(store.readRoom(name)); if (chat) rooms.seatOpener(name, chat.id); }
+    // Opened from an app's shell: the chat that ran the command leads the room. It may not be listed yet, or may
+    // drop off its app's list and come back, so this is tried again after every later read of the apps.
+    const seat = async () => { if (!initiator) { const chat = await appCaller(store.readRoom(name)); if (chat) rooms.seatOpener(name, chat.id); } };
+    await seat();
     print(summary(store.readRoom(name), found.skipped ? { note: `Open chats of other apps were not attached: ${found.skipped}.` } : {}));
     let tick = 0;
     const heartbeat = setInterval(async () => {
@@ -314,7 +316,7 @@ export async function handleRoomCommand(args) {
       try {
         await rooms.sweep(name);
         // The apps are asked far less often than the sockets: listing Codex chats alone takes about a second.
-        if (++tick % 6 === 0) await rooms.refresh(name);
+        if (++tick % 6 === 0) { await rooms.refresh(name); await seat(); }
       }
       catch { console.error("Room liveness sweep failed"); }
       finally { checking = false; }

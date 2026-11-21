@@ -53,7 +53,7 @@ async function room(t, { byShell = false } = {}) {
   const stored = () => data.get("work");
   const patch = change => { const next = structuredClone(stored()); change(next); data.set("work", next); };
   const chat = id => stored().members.find(member => member.id === id);
-  return { rooms, project, host, guest, shell, control, events, records, calls, time, stored, patch, chat, as: who => { actor = who; } };
+  return { rooms, listed, project, host, guest, shell, control, events, records, calls, time, stored, patch, chat, as: who => { actor = who; } };
 }
 const states = f => Object.fromEntries(f.rooms.grants("work").plans.map(plan => [plan.plan, plan.state]));
 
@@ -93,6 +93,17 @@ test("the chat that opened a room from its app's shell leads it; a room that has
   f.patch(next => { next.members.find(member => member.id === Y).state = "member"; });
   assert.equal(f.rooms.seatOpener("work", Y), false);
   assert.equal(leadOf(f.stored()), X);
+  // A leading chat that is no longer open in its app hands the room back; open again, its opener's command seats it again.
+  f.listed.sessions = f.listed.sessions.filter(row => row.id !== "thread-1");
+  await f.rooms.refresh("work");
+  assert.equal(f.stored().lead, X);
+  await f.rooms.refresh("work");
+  assert.deepEqual([f.chat(X).state, f.stored().lead, leadOf(f.stored())], ["left", "local-shell", null]);
+  assert.deepEqual(f.events.filter(row => row.event === "lead").at(-1).reason, "the lead left");
+  assert.equal(f.rooms.seatOpener("work", X), false);
+  f.listed.sessions.push({ app: "codex", id: "thread-1", path: f.project });
+  await f.rooms.refresh("work");
+  assert.equal(f.rooms.seatOpener("work", X), true);
   const g = await room(t);
   assert.equal(g.rooms.seatOpener("work", X), false);
   assert.equal(leadOf(g.stored()), g.host.id);

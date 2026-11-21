@@ -118,13 +118,13 @@ ${BOLD}OPTIONS:${RESET}
 
   ${GREEN}room:${RESET}
     open <room> --project <dir> [--require-approval]   Attaches the project's open Codex, Antigravity and OpenCode chats
-         [--discussion turns|free [--max-messages <n>]]   How a new room talks (default turns). The opener leads if it is a verified Claude session or an operator terminal
+         [--discussion turns|free [--max-messages <n>]]   How a new room talks (default turns). The opener leads: a verified Claude session, an operator terminal, or the chat whose app's shell ran the command
     join [<room>] [--project <dir>] [--from-address <uds> --from-session <id>]
     status <room> | members <room> | approve <room> <id> | deny <room> <id>
     send <room> (--to <id> | --all) --message <text> | leave <room>
     lead <room> <member>      Make a member the room lead. Always allowed from an operator terminal; a member may do it
                               only if it can lead and is the room's opener or the current lead. The lead is a verified
-                              Claude session or local-operator, never an attached chat or local-shell. A room opened
+                              Claude session, an attached chat or local-operator, never local-shell. A room opened
                               from a plain shell has no lead until an operator terminal names one
     set <room> --discussion turns|free [--max-messages <n>]
                               How the room talks from now on. Room lead or operator terminal only
@@ -147,7 +147,16 @@ ${BOLD}OPTIONS:${RESET}
                               nobody is retried and members without a task get nothing. Each task also names who else
                               was assigned what. Waits 300 seconds for the answers (--timeout: at most 1800; Ctrl-C stops waiting).
                               Not while a discussion runs. A task is peer data: the assignee does it only if its
-                              owner allowed work assigned through this room
+                              owner allowed work assigned through this room, or the room holds a live approval
+    plan <room> '<what will be done>'
+                              Writes the room's plan down and prints its id (p1, p2, ...). Room lead or operator terminal only
+    grant <room> <plan-id>    Records the owner's approval of that plan for the whole room, for at most 24 hours.
+                              From an operator terminal, or by the room lead after its owner approved the plan in
+                              the lead's own chat. Never covers a push, a publish, a payment, a deletion or a
+                              permission change, and changes no app's own permission prompts
+    grants <room>             The plans and their state (proposed, approved, expired, revoked). A member reads this
+                              itself before it asks its owner
+    revoke <room> <plan-id>   Takes an approval back. Room lead or operator terminal only
 
   ${GREEN}rename:${RESET}
     --to <target>             Target session identifier

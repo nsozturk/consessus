@@ -823,6 +823,8 @@ export function createRooms({ store, identity, sendMessage, sendJoin, listApps, 
             member.ts = now();
             departed.push(member);
             tx.appendEvent(name, { event: "leave", memberId: member.id, reason: "no longer open in its app" });
+            // A chat that led hands the room back to its opener, as a session that left does.
+            unseat(tx, current, member);
           }
         }
         for (const [id, row] of open) {
