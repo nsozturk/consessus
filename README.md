@@ -54,6 +54,21 @@ Version 1 was built and tested on one Mac on 19 November 2026 with these version
 | Antigravity app | 2.33.0 |
 | Antigravity IDE app | 2.6.0 |
 
+### Verified working builds and their SHA-256
+
+Checked on 21 November 2026 on the Mac where every channel worked (`consessus doctor --probe`). Each file was downloaded from its publisher's own server, its SHA-256 equals the value in the Homebrew cask history for that version, and the app inside passed `spctl` (notarized). Consessus does not ship or mirror any app.
+
+| App | Build | SHA-256 of the official download | Same as the installed copy |
+|---|---|---|---|
+| ChatGPT / Codex desktop | 26.1111.71025 | `7edb7f133e41d947a9e11826f3669fd32be2ff6c6bbdaa01e40eb41b9e39e957` | Yes (installed from this file) |
+| Claude Desktop | 6.28899.2 | `693b9383d88cda46c3583b52dd7514abc6463dfe7af0a6bb59d3f1adb7447e64` | Same version and signer; a different code-signature hash |
+| Antigravity | 2.34.0 | `385c89149ac0d81a8e16ef032cf76b84957ba7db2e4d28f4a357ddba2e0181c9` | Yes: same code-signature hash |
+| Antigravity IDE | 2.8.0 | `68aa6d8eefef64812bb4e6d59a8566c4d31dca43a9af5d3ca320d472729a91d4` | Yes: same code-signature hash |
+| OpenCode desktop | 2.3.2 | `2c46269132d2acbd8a73ed931bb61fa39fd17e80facd815193c536c3ae4e052c` | Yes: same code-signature hash |
+
+- **ChatGPT / Codex desktop 26.1117.41037 breaks the Codex channel**: it opens no local IPC socket. Stay on 26.1111.71025 until Consessus supports the new build.
+- Download links, the CLI package hashes and how to check a file yourself: [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md#official-downloads-of-the-other-builds-that-work).
+
 What was proven live, per direction:
 
 | Direction | Status |

@@ -583,6 +583,19 @@ consessus send --to 12345 \
       <tr><td>Antigravity IDE app</td><td>2.6.0</td></tr>
     </tbody>
   </table>
+  <h3 id="verified-builds">Verified working builds and their SHA-256</h3>
+  <p>Checked on 21 November 2026 on the Mac where every channel worked (<code>consessus doctor --probe</code>). Each file was downloaded from its publisher's own server, its SHA-256 equals the value in the Homebrew cask history for that version, and the app inside passed <code>spctl</code> (notarized). Consessus does not ship or mirror any app.</p>
+  <table>
+    <thead><tr><th>App</th><th>Build</th><th>SHA-256 of the official download</th><th>Same as the installed copy</th></tr></thead>
+    <tbody>
+      <tr><td>ChatGPT / Codex desktop</td><td>26.1111.71025</td><td><code>7edb7f133e41d947a9e11826f3669fd32be2ff6c6bbdaa01e40eb41b9e39e957</code></td><td>Yes (installed from this file)</td></tr>
+      <tr><td>Claude Desktop</td><td>6.28899.2</td><td><code>693b9383d88cda46c3583b52dd7514abc6463dfe7af0a6bb59d3f1adb7447e64</code></td><td>Same version and signer; a different code-signature hash</td></tr>
+      <tr><td>Antigravity</td><td>2.34.0</td><td><code>385c89149ac0d81a8e16ef032cf76b84957ba7db2e4d28f4a357ddba2e0181c9</code></td><td>Yes: same code-signature hash</td></tr>
+      <tr><td>Antigravity IDE</td><td>2.8.0</td><td><code>68aa6d8eefef64812bb4e6d59a8566c4d31dca43a9af5d3ca320d472729a91d4</code></td><td>Yes: same code-signature hash</td></tr>
+      <tr><td>OpenCode desktop</td><td>2.3.2</td><td><code>2c46269132d2acbd8a73ed931bb61fa39fd17e80facd815193c536c3ae4e052c</code></td><td>Yes: same code-signature hash</td></tr>
+    </tbody>
+  </table>
+  <p><strong>ChatGPT / Codex desktop 26.1117.41037 breaks the Codex channel</strong>: it opens no local IPC socket. Stay on 26.1111.71025 until Consessus supports the new build. Download links, the CLI package hashes and how to check a file yourself: <a href="https://github.com/nsozturk/consessus/blob/main/docs/COMPATIBILITY.md#official-downloads-of-the-other-builds-that-work">docs/COMPATIBILITY.md</a>.</p>
   <table>
     <thead><tr><th>Direction</th><th>Result</th></tr></thead>
     <tbody>
