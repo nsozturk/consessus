@@ -9,6 +9,7 @@ import { connectAntigravity, workspaceUris } from "./antigravity-delivery.mjs";
 import { sessionMode, modeHint } from "./permission-modes.mjs";
 import { opencodeRegistration, readOpencodeService } from "./opencode-delivery.mjs";
 import { codexRecords, sanitizeProfile } from "./member-profile.mjs";
+import { discoverCodexRollouts } from "./codex-rollout.mjs";
 
 const MAX_FRAME = 1024 * 1024;
 const codexHome = () => process.env.CODEX_HOME || path.join(os.homedir(), ".codex");
@@ -84,12 +85,35 @@ export function codexOpenThreads({ socketPath = path.join(codexHome(), "ipc", "i
 
 // `records: true` (every source takes it) adds `record`: what the app's own list says about a session's model.
 // listSessions hands it to the profile reader and never passes it on.
-async function codexSource({ records = false } = {}) {
-  const ids = await codexOpenThreads();
-  if (!ids.length) return [];
-  const rows = await codexRecords(ids, { home: codexHome() });
-  return ids.map(id => ({ id, path: rows.get(id)?.cwd ?? null, status: "open", title: rows.get(id)?.title ?? "",
+export async function codexSource({ records = false, home = codexHome(), openThreads = codexOpenThreads,
+  discoverRollouts = discoverCodexRollouts, readRecords = codexRecords } = {}) {
+  let desktopIds = [], desktopError;
+  try { desktopIds = await openThreads(); } catch (error) { desktopError = error; }
+  const desktopSet = new Set(desktopIds);
+  let rollouts = [];
+  try { rollouts = discoverRollouts({ home, excludeIds: desktopSet }); } catch {}
+  if (!desktopIds.length && !rollouts.length) {
+    if (desktopError) throw desktopError;
+    return [];
+  }
+  const allIds = [...desktopIds, ...rollouts.map(item => item.id)];
+  const rows = await readRecords(allIds, { home });
+  const desktopRows = desktopIds.map(id => ({ id, path: rows.get(id)?.cwd ?? null, status: "open", title: rows.get(id)?.title ?? "",
     ...(records && rows.has(id) ? { record: rows.get(id) } : {}) }));
+  const rolloutRows = rollouts.map(item => {
+    const dbRow = rows.get(item.id);
+    const rec = dbRow ?? (item.model ? { model: item.model, ...(item.effort ? { effort: item.effort } : {}) } : undefined);
+    return {
+      id: item.id,
+      path: item.path ?? dbRow?.cwd ?? null,
+      status: item.status,
+      title: dbRow?.title ?? item.title ?? "",
+      transport: "queue",
+      rolloutPath: item.rolloutPath,
+      ...(records && rec ? { record: rec } : {}),
+    };
+  });
+  return [...desktopRows, ...rolloutRows];
 }
 
 export async function antigravitySource({ records = false, ...connection } = {}) {

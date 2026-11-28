@@ -1,9 +1,11 @@
+import fs from "node:fs";
 import { randomUUID } from "node:crypto";
 import { formatPeerData } from "./agent-inbox.mjs";
 import { listSessions } from "./sessions.mjs";
 import { modeHint } from "./permission-modes.mjs";
 import { sendMessageToSession } from "./index.mjs";
 import { startCodexDesktop, steerCodexDesktop } from "./codex-desktop.mjs";
+import { findCodexRollout, queueCodexMessage, readCodexRolloutReply } from "./codex-rollout.mjs";
 import { connectAntigravity, openAntigravityDelivery, readAntigravityReply } from "./antigravity-delivery.mjs";
 import { openOpencodeDelivery } from "./opencode-delivery.mjs";
 import { readCodexReply } from "./codex-replies.mjs";
@@ -30,7 +32,8 @@ export function resolveTarget(query, sessions, unavailable = []) {
   throw new Error(`${found.length} sessions match that id: ${found.map(row => `${row.app}:${row.id}`).join(", ")}. Give more of it.`);
 }
 
-export const defaultTransports = ({ openOpencode = openOpencodeDelivery, sendClaude = sendToClaude } = {}) => ({
+export const defaultTransports = ({ openOpencode = openOpencodeDelivery, sendClaude = sendToClaude,
+  queueCodex = queueCodexMessage, readRolloutReply = readCodexRolloutReply, findRollout = findCodexRollout } = {}) => ({
   async claude(row, { message, fromName, fromMode }) {
     const session = { sessionId: row.id, cwd: row.path };
     // A socket write proves nothing. The session's own record does: "recorded" means Claude Code wrote our message down.
@@ -43,8 +46,24 @@ export const defaultTransports = ({ openOpencode = openOpencodeDelivery, sendCla
       ...(sent.via === "registered-peer" ? { via: sent.via } : {}),
       ...(row.path ? { readReply: ({ timeoutMs }) => readClaudeReply({ ...session, after: { msgId: sent.msgId }, ...(timeoutMs ? { timeoutMs } : {}) }) } : {}) };
   },
-  // A running turn takes the message as an addition; an idle chat gets a new turn.
+  // Desktop-owned chats use the desktop IPC socket (steer when busy, start when idle).
+  // Non-desktop Codex sessions (VS Code extension, terminal CLI) are queued via `codex queue` and read from their rollout file.
   async codex(row, { text }) {
+    if (row.transport === "queue") {
+      const rolloutPath = row.rolloutPath ?? findRollout(row.id);
+      const afterMs = Date.now();
+      let afterSize = 0;
+      if (rolloutPath) { try { afterSize = fs.lstatSync(rolloutPath).size; } catch {} }
+      let queued;
+      try { queued = await queueCodex({ threadId: row.id, text }); }
+      catch (error) { return { status: "failed", busy: row.status === "busy", reason: error?.message ?? "codex queue failed" }; }
+      return {
+        status: "queued",
+        ...(queued.queueId ? { queueId: queued.queueId } : {}),
+        busy: row.status === "busy",
+        ...(rolloutPath ? { readReply: ({ timeoutMs }) => readRolloutReply({ thread: row.id, rolloutPath, afterMs, afterSize, ...(timeoutMs ? { timeoutMs } : {}) }) } : {}),
+      };
+    }
     const steered = await steerCodexDesktop({ threadId: row.id, text, messageId: randomUUID() });
     const result = steered.status === "queue" ? await startCodexDesktop({ threadId: row.id, text, messageId: randomUUID() }) : steered;
     const delivered = ["started", "steered", "accepted"].includes(result.status);

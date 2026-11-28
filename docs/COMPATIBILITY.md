@@ -107,7 +107,7 @@ touching the receiving app. The project room rows say what was observed.
 
 ## Not covered yet
 
-- Codex CLI sessions in a terminal. Only chats of the Codex desktop app are listed and reached.
+- Codex VS Code extension and terminal CLI sessions are discovered from recent rollout files (`~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl`, touched in the last 12 hours) when not owned by the Codex desktop socket, queued via the direct `codex queue` binary (with stdin closed and no permission flags), and read back from the next `task_complete` event in the rollout file. Verified live on 2026-11-28 from Codex CLI `0.163.0` to a VS Code extension session (`0.171.0-alpha.13`) while idle; busy-turn queuing and closed VS Code windows are not measured live yet.
 - The `agy` CLI.
 - Gemini CLI.
 - Cursor CLI.
