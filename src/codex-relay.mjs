@@ -6,6 +6,7 @@ import { gzipSync } from "node:zlib";
 import { DatabaseSync } from "node:sqlite";
 import { execFile, execFileSync } from "node:child_process";
 import { promisify } from "node:util";
+import { PS_BIN } from "./index.mjs";
 import { selectCodexDelivery } from "./codex-routing.mjs";
 import { steerCodexDesktop, startCodexDesktop, reconcileCodexQueueCard } from "./codex-desktop.mjs";
 
@@ -18,7 +19,7 @@ const canonicalSocket = (value) => {
 };
 
 function processStart(pid) {
-  try { return execFileSync("ps", ["-o", "lstart=", "-p", String(pid)], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); }
+  try { return execFileSync(PS_BIN, ["-o", "lstart=", "-p", String(pid)], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); }
   catch { return ""; }
 }
 

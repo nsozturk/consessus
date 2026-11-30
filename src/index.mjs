@@ -43,9 +43,12 @@ export function isPidAlive(pid) {
  * @param {number|string} pid
  * @returns {string|undefined}
  */
+// The system ps, by path: a `ps` earlier on PATH (a sandbox shim, a procps build) may ignore `-o lstart=`.
+export const PS_BIN = fs.existsSync("/bin/ps") ? "/bin/ps" : "ps";
+
 export function getProcStart(pid) {
   try {
-    return execFileSync("ps", ["-o", "lstart=", "-p", String(pid)], {
+    return execFileSync(PS_BIN, ["-o", "lstart=", "-p", String(pid)], {
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],
     }).trim();

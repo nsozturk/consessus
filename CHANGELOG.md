@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.1.0 (2026-11-21)
+## 1.1.0 (2026-11-30)
 
 ### Added
 
@@ -20,6 +20,7 @@
 - Error wording: a member that cannot lead and tries to change the lead gets "Only a verified session or an operator terminal may change the room lead" (was "Only a verified Claude session …"), and a target that cannot lead gets "The room lead must be a verified Claude session, an attached chat or the operator's terminal (local-operator)".
 
 - A shell that may read the room store but not write it (an agent's shell in a sandbox) can now read a room, `room grants` included. Before, every read took the store's lock and failed there.
+- The process start time a session registers is read with the system `/bin/ps`. A `ps` earlier on `PATH` (for example a sandbox shim) that ignores `-o lstart=` made every room member look dead.
 - A chat that leads and is no longer open in its app hands the room back to the opener, with a line in the journal, as a session that leaves does. The opener chat is seated again when it is listed again.
 
 ### Known problem
