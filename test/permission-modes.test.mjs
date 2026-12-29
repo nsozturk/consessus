@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { callerMode, codexMode, antigravityMode, opencodeMode, modeHint } from "../src/permission-modes.mjs";
+import { callerMode, codexMode, antigravityMode, antigravityConversationPreset, opencodeMode, modeHint } from "../src/permission-modes.mjs";
+import { claudeSessionMode } from "../src/claude-replies.mjs";
+import { DatabaseSync } from "node:sqlite";
 
 const dir = () => fs.mkdtempSync(path.join(os.tmpdir(), "consessus-modes-"));
 const write = (file, text) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); return file; };
@@ -71,4 +73,92 @@ test("the caller's mode is known only for an Antigravity chat that no other agen
   for (const marker of ["CLAUDECODE", "CODEX_THREAD_ID", "OPENCODE_SESSION_ID"]) {
     assert.equal(callerMode({ env: { ...env, [marker]: "1" }, modeOf: modeOf("never") }), undefined);
   }
+});
+
+test("Codex: reads .codex-global-state.sqlite and state_5.sqlite over legacy json", () => {
+  const home = dir();
+  // Legacy json says full-access, sqlite should win.
+  write(path.join(home, ".codex-global-state.json"), JSON.stringify({
+    "electron-owner-atoms:legacy": { "agent-mode-by-host-id": { local: "full-access" } },
+  }));
+  const globalDb = new DatabaseSync(path.join(home, ".codex-global-state.sqlite"));
+  globalDb.exec("CREATE TABLE settings (scope TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY (scope, key)) WITHOUT ROWID");
+  globalDb.prepare("INSERT INTO settings (scope, key, value) VALUES (?, ?, ?)").run(
+    "electron-owner-atoms:owner1", "agent-mode-by-host-id", JSON.stringify({ local: "guardian-approvals" })
+  );
+  globalDb.prepare("INSERT INTO settings (scope, key, value) VALUES (?, ?, ?)").run(
+    "electron-owner-atoms:owner1", "heartbeat-thread-permissions-by-id", JSON.stringify({ "t-hb": { approvalPolicy: "on-request" } })
+  );
+  globalDb.close();
+
+  const threadsDb = new DatabaseSync(path.join(home, "state_5.sqlite"));
+  threadsDb.exec("CREATE TABLE threads (id TEXT PRIMARY KEY, approval_mode TEXT NOT NULL, sandbox_policy TEXT NOT NULL)");
+  threadsDb.prepare("INSERT INTO threads (id, approval_mode, sandbox_policy) VALUES (?, ?, ?)").run(
+    "t-full", "never", JSON.stringify({ type: "danger-full-access" })
+  );
+  threadsDb.prepare("INSERT INTO threads (id, approval_mode, sandbox_policy) VALUES (?, ?, ?)").run(
+    "t-gran", JSON.stringify({ granular: { request_permissions: true } }), JSON.stringify({ type: "managed" })
+  );
+  threadsDb.close();
+
+  assert.deepEqual(codexMode({ home }), { mode: "guardian-approvals", asks: "sometimes" });
+  assert.deepEqual(codexMode({ home, thread: "t-hb" }), { mode: "approval on-request", asks: "always" });
+  assert.deepEqual(codexMode({ home, thread: "t-full" }), { mode: "full-access", asks: "never" });
+  assert.deepEqual(codexMode({ home, thread: "t-gran" }), { mode: "granular", asks: "sometimes" });
+
+  // When both exist, state_5.sqlite wins over a stale heartbeat cache entry.
+  const threadsDb2 = new DatabaseSync(path.join(home, "state_5.sqlite"));
+  threadsDb2.prepare("INSERT INTO threads (id, approval_mode, sandbox_policy) VALUES (?, ?, ?)").run(
+    "t-hb", "never", JSON.stringify({ type: "managed" })
+  );
+  threadsDb2.close();
+  assert.deepEqual(codexMode({ home, thread: "t-hb" }), { mode: "approval never", asks: "never" });
+});
+
+test("Antigravity: antigravityConversationPreset and autoExecutionPolicy fallback", () => {
+  const home = dir();
+  const config = write(path.join(dir(), "config.json"), JSON.stringify({
+    userSettings: { autoExecutionPolicy: "CASCADE_COMMANDS_AUTO_EXECUTION_EAGER" },
+  }));
+  assert.equal(antigravityConversationPreset({ home, conversation: "c1" }), null);
+  assert.deepEqual(antigravityMode({ home, config, conversation: "c1" }), { mode: "turbo", asks: "never" });
+  write(path.join(home, "annotations", "c1.pbtxt"), "permission_preset: AGENT_PERMISSION_PRESET_AUTO");
+  assert.equal(antigravityConversationPreset({ home, conversation: "c1" }), "AGENT_PERMISSION_PRESET_AUTO");
+  assert.deepEqual(antigravityMode({ home, config, conversation: "c1" }), { mode: "auto", asks: "sometimes" });
+  write(path.join(home, "annotations", "c2.pbtxt"), "permission_preset: AGENT_PERMISSION_PRESET_UNSPECIFIED");
+  assert.equal(antigravityConversationPreset({ home, conversation: "c2" }), null);
+});
+
+test("OpenCode: reads per-session permission rules from opencode.db before opencode.json", () => {
+  const config = write(path.join(dir(), "opencode.json"), JSON.stringify({ permission: { "*": "ask" } }));
+  const dbPath = path.join(dir(), "opencode.db");
+  const db = new DatabaseSync(dbPath);
+  db.exec("CREATE TABLE session_v2 (id TEXT PRIMARY KEY, permission TEXT)");
+  db.prepare("INSERT INTO session_v2 (id, permission) VALUES (?, ?)").run(
+    "ses_allow", JSON.stringify([{ action: "*", resource: "*", effect: "allow" }])
+  );
+  db.prepare("INSERT INTO session_v2 (id, permission) VALUES (?, ?)").run(
+    "ses_mixed", JSON.stringify([{ action: "read", resource: "*", effect: "allow" }, { action: "bash", resource: "*", effect: "ask" }])
+  );
+  db.prepare("INSERT INTO session_v2 (id, permission) VALUES (?, ?)").run("ses_empty", "[]");
+  db.close();
+
+  assert.deepEqual(opencodeMode({ config, db: dbPath, session: "ses_allow" }), { mode: "allow", asks: "never" });
+  assert.deepEqual(opencodeMode({ config, db: dbPath, session: "ses_mixed" }), { mode: "mixed", asks: "sometimes" });
+  assert.deepEqual(opencodeMode({ config, db: dbPath, session: "ses_empty" }), { mode: "ask", asks: "always" });
+  assert.deepEqual(opencodeMode({ config, db: dbPath }), { mode: "ask", asks: "always" });
+});
+
+test("Claude: claudeSessionMode recognizes standalone permission-mode records", () => {
+  const home = dir();
+  const cwd = "/tmp/consessus-mode-test";
+  const sessionId = "11111111-2222-3333-4444-555555555555";
+  const folder = path.join(home, "projects", cwd.replace(/[^A-Za-z0-9]/g, "-"));
+  const file = path.join(folder, `${sessionId}.jsonl`);
+  write(file, [
+    JSON.stringify({ type: "user", sessionId, permissionMode: "default" }),
+    JSON.stringify({ type: "permission-mode", sessionId, permissionMode: "bypassPermissions" }),
+  ].join("\n") + "\n");
+  fs.chmodSync(file, 0o600);
+  assert.equal(claudeSessionMode({ sessionId, cwd }, { home }), "bypassPermissions");
 });

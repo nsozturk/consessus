@@ -42,7 +42,8 @@ export function claudeSessionMode({ sessionId, cwd }, { home = claudeHome(), uid
         if (!lines[i].includes('"permissionMode"')) continue;
         let row;
         try { row = JSON.parse(lines[i]); } catch { continue; }
-        if (row?.type === "user" && row.sessionId === sessionId && row.isSidechain !== true && typeof row.permissionMode === "string") return row.permissionMode;
+        if ((row?.type === "user" && row.isSidechain !== true || row?.type === "permission-mode")
+          && row.sessionId === sessionId && typeof row.permissionMode === "string") return row.permissionMode;
       }
     }
   } catch {}

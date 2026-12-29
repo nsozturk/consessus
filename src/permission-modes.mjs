@@ -1,25 +1,109 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { createRequire } from "node:module";
 
 // Reads how each app is set to treat tool approvals. Read-only by design: a permission mode
 // belongs to the person at the keyboard, so Consessus reports it and never changes it.
 // `asks` is "never" | "sometimes" | "always" | "unknown".
 
+const require = createRequire(import.meta.url);
 const UNKNOWN = { mode: "unknown", asks: "unknown" };
 const readJson = file => { try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { return undefined; } };
 
-const CODEX_MODES = { "full-access": "never", "guardian-approvals": "sometimes" };
+// node:sqlite is optional (absent on Node 18). Returns undefined when unavailable or missing.
+function openSqliteReadOnly(file) {
+  if (!file || !fs.existsSync(file)) return undefined;
+  try {
+    const { DatabaseSync } = require("node:sqlite");
+    return new DatabaseSync(file, { readOnly: true });
+  } catch {
+    return undefined;
+  }
+}
+
+const CODEX_MODES = {
+  "full-access": "never",
+  "guardian-approvals": "sometimes",
+  auto: "always",
+  granular: "sometimes",
+  "read-only": "always",
+};
 const CODEX_POLICIES = { never: "never", "on-request": "always", "on-failure": "sometimes", untrusted: "always" };
 
+function parseCodexAtomsSqlite(file) {
+  const db = openSqliteReadOnly(file);
+  if (!db) return undefined;
+  try {
+    const rows = db.prepare(
+      "SELECT key, value FROM settings WHERE scope LIKE 'electron-owner-atoms:%' AND key IN ('heartbeat-thread-permissions-by-id', 'agent-mode-by-host-id', 'permission-selection-by-host-id:local')"
+    ).all();
+    if (!rows.length) return undefined;
+    const atoms = {};
+    for (const row of rows) {
+      try { atoms[row.key] = JSON.parse(row.value); } catch {}
+    }
+    return atoms;
+  } catch {
+    return undefined;
+  } finally {
+    try { db.close(); } catch {}
+  }
+}
+
+function parseCodexThreadDb(file, thread) {
+  if (typeof thread !== "string" || !thread) return undefined;
+  const db = openSqliteReadOnly(file);
+  if (!db) return undefined;
+  try {
+    const row = db.prepare("SELECT approval_mode, sandbox_policy FROM threads WHERE id = ?").get(thread);
+    if (!row || typeof row.approval_mode !== "string") return undefined;
+    const rawPolicy = row.approval_mode.trim();
+    if (rawPolicy.startsWith("{")) {
+      try {
+        const parsed = JSON.parse(rawPolicy);
+        if (parsed && typeof parsed === "object" && "granular" in parsed) {
+          return { mode: "granular", asks: "sometimes" };
+        }
+      } catch {}
+    }
+    let sandboxType;
+    if (typeof row.sandbox_policy === "string") {
+      try { sandboxType = JSON.parse(row.sandbox_policy)?.type; } catch {}
+    }
+    if (rawPolicy === "never" && (sandboxType === "danger-full-access" || sandboxType === "disabled")) {
+      return { mode: "full-access", asks: "never" };
+    }
+    return { mode: `approval ${rawPolicy}`, asks: CODEX_POLICIES[rawPolicy] ?? "unknown" };
+  } catch {
+    return undefined;
+  } finally {
+    try { db.close(); } catch {}
+  }
+}
+
+function codexHostMode(atoms) {
+  const mode = atoms?.["agent-mode-by-host-id"]?.local
+    ?? atoms?.["permission-selection-by-host-id:local"]?.agentMode;
+  return typeof mode === "string" ? { mode, asks: CODEX_MODES[mode] ?? "unknown" } : undefined;
+}
+
 export function codexMode({ home = process.env.CODEX_HOME || path.join(os.homedir(), ".codex"), thread } = {}) {
+  const fromDb = parseCodexThreadDb(path.join(home, "state_5.sqlite"), thread);
+  if (fromDb) return fromDb;
+  const sqliteAtoms = parseCodexAtomsSqlite(path.join(home, ".codex-global-state.sqlite"));
+  if (sqliteAtoms) {
+    const policy = thread === undefined ? undefined : sqliteAtoms["heartbeat-thread-permissions-by-id"]?.[thread]?.approvalPolicy;
+    if (typeof policy === "string") return { mode: `approval ${policy}`, asks: CODEX_POLICIES[policy] ?? "unknown" };
+    const hostMode = codexHostMode(sqliteAtoms);
+    if (hostMode) return hostMode;
+  }
   const state = readJson(path.join(home, ".codex-global-state.json"));
   const atoms = Object.entries(state ?? {}).find(([key]) => key.startsWith("electron-owner-atoms"))?.[1];
   if (!atoms || typeof atoms !== "object") return UNKNOWN;
   const policy = thread === undefined ? undefined : atoms["heartbeat-thread-permissions-by-id"]?.[thread]?.approvalPolicy;
   if (typeof policy === "string") return { mode: `approval ${policy}`, asks: CODEX_POLICIES[policy] ?? "unknown" };
-  const mode = atoms["agent-mode-by-host-id"]?.local;
-  return typeof mode === "string" ? { mode, asks: CODEX_MODES[mode] ?? "unknown" } : UNKNOWN;
+  return codexHostMode(atoms) ?? UNKNOWN;
 }
 
 const PRESETS = { TURBO: "never", AUTO: "sometimes", DEFAULT: "sometimes", VETTED: "sometimes", REQUEST_REVIEW: "always", NONE: "always" };
@@ -27,17 +111,30 @@ const preset = token => {
   const name = /^AGENT_PERMISSION_PRESET_([A-Z_]+)$/.exec(token ?? "")?.[1];
   return name && name !== "UNSPECIFIED" ? { mode: name.toLowerCase().replaceAll("_", "-"), asks: PRESETS[name] ?? "unknown" } : undefined;
 };
+const AUTO_EXECUTION = {
+  CASCADE_COMMANDS_AUTO_EXECUTION_EAGER: { mode: "turbo", asks: "never" },
+  CASCADE_COMMANDS_AUTO_EXECUTION_AUTO: { mode: "auto", asks: "sometimes" },
+};
+
+// Returns the raw AGENT_PERMISSION_PRESET_* token stored in a conversation's .pbtxt annotation,
+// or null when the conversation inherits the project/global setting.
+export function antigravityConversationPreset({ home = path.join(os.homedir(), ".gemini", "antigravity"), conversation } = {}) {
+  if (typeof conversation !== "string" || !/^[A-Za-z0-9-]{1,80}$/.test(conversation)) return null;
+  let text = "";
+  try { text = fs.readFileSync(path.join(home, "annotations", `${conversation}.pbtxt`), "utf8"); } catch { return null; }
+  const token = /(?:^|\s)[a-z_]*permission_preset\s*:\s*(AGENT_PERMISSION_PRESET_[A-Z_]+)/.exec(text.replace(/"(?:[^"\\]|\\.)*"/g, '""'))?.[1];
+  return token && token !== "AGENT_PERMISSION_PRESET_UNSPECIFIED" ? token : null;
+}
 
 export function antigravityMode({ home = path.join(os.homedir(), ".gemini", "antigravity"),
   config = path.join(os.homedir(), ".gemini", "config", "config.json"), conversation } = {}) {
   // A conversation only carries its own preset when it differs from the global one.
-  if (typeof conversation === "string" && /^[A-Za-z0-9-]{1,80}$/.test(conversation)) {
-    let text = "";
-    try { text = fs.readFileSync(path.join(home, "annotations", `${conversation}.pbtxt`), "utf8"); } catch {}
-    const own = preset(/(?:^|\s)[a-z_]*permission_preset\s*:\s*(AGENT_PERMISSION_PRESET_[A-Z_]+)/.exec(text.replace(/"(?:[^"\\]|\\.)*"/g, '""'))?.[1]);
-    if (own) return own;
-  }
-  return preset(readJson(config)?.userSettings?.permissionPreset) ?? UNKNOWN;
+  const own = preset(antigravityConversationPreset({ home, conversation }));
+  if (own) return own;
+  const userSettings = readJson(config)?.userSettings;
+  const configured = preset(userSettings?.permissionPreset);
+  if (configured) return configured;
+  return AUTO_EXECUTION[userSettings?.autoExecutionPolicy] ?? UNKNOWN;
 }
 
 function stripJsonComments(text) {
@@ -53,7 +150,42 @@ function stripJsonComments(text) {
   return out.replace(/,(\s*[}\]])/g, "$1");
 }
 
-export function opencodeMode({ config = path.join(os.homedir(), ".config", "opencode", "opencode.json") } = {}) {
+function opencodeSessionRules(dbPath, session) {
+  if (typeof session !== "string" || !session) return undefined;
+  const db = openSqliteReadOnly(dbPath);
+  if (!db) return undefined;
+  try {
+    const row = db.prepare("SELECT permission FROM session_v2 WHERE id = ?").get(session);
+    if (!row || typeof row.permission !== "string") return undefined;
+    const parsed = JSON.parse(row.permission);
+    return Array.isArray(parsed) && parsed.length > 0 ? parsed : undefined;
+  } catch {
+    return undefined;
+  } finally {
+    try { db.close(); } catch {}
+  }
+}
+
+export function opencodeMode({ config = path.join(os.homedir(), ".config", "opencode", "opencode.json"),
+  db = path.join(os.homedir(), ".local", "share", "opencode", "opencode.db"), session } = {}) {
+  const sessionRules = opencodeSessionRules(db, session);
+  if (sessionRules) {
+    // Evaluate session_v2.permission rules (last matching wildcard wins for simple allow/ask overrides).
+    const actions = new Set();
+    let wildcardEffect;
+    for (const rule of sessionRules) {
+      if (!rule || typeof rule !== "object" || typeof rule.effect !== "string") continue;
+      actions.add(rule.effect);
+      if (rule.action === "*" && rule.resource === "*") wildcardEffect = rule.effect;
+    }
+    actions.delete("deny");
+    if (actions.size === 1) {
+      return actions.has("allow") ? { mode: "allow", asks: "never" } : { mode: "ask", asks: actions.has("ask") ? "always" : "unknown" };
+    }
+    if (wildcardEffect === "allow" && !actions.has("ask")) return { mode: "allow", asks: "never" };
+    if (wildcardEffect === "ask" && !actions.has("allow")) return { mode: "ask", asks: "always" };
+    return actions.size ? { mode: "mixed", asks: "sometimes" } : { mode: "deny", asks: "never" };
+  }
   let rules;
   try { rules = JSON.parse(stripJsonComments(fs.readFileSync(config, "utf8")))?.permission; } catch {}
   // With no rule file OpenCode asks before tools run.
@@ -80,7 +212,7 @@ export const modeHint = app => HINTS[app] ?? "You change the permission mode in 
 export function sessionMode(app, id, options = {}) {
   if (app === "codex") return codexMode({ ...options, thread: id });
   if (app === "antigravity") return antigravityMode({ ...options, conversation: id });
-  if (app === "opencode") return opencodeMode(options);
+  if (app === "opencode") return opencodeMode({ ...options, session: id });
   return UNKNOWN;
 }
 

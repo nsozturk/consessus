@@ -72,6 +72,7 @@ ${BOLD}COMMANDS:${RESET}
   ${CYAN}wait${RESET} --name <name>                   Print the next unread peer frame and exit
   ${CYAN}room${RESET} <command>                       Open a project room, join, approve, send, discuss, assign tasks, or set its lead
   ${CYAN}order${RESET} <app>:<id> --message <task>     Give a chat a task of yours that it may do without asking you again
+  ${CYAN}mode${RESET} show|set|restore|list           Read, temporarily set, or restore a session's permission mode
   ${CYAN}preflight${RESET} <app>:<id> ...               Can these chats work without you? Checks permission modes and plan usage
   ${CYAN}run${RESET} brainstorm|plan|start|status|...     Let chats brainstorm, plan or work towards a goal together
   ${CYAN}rename${RESET} --to <target> --name <name>    Live-rename a running session's title
@@ -753,6 +754,11 @@ async function main() {
     case "order":
       await handleOrder(args);
       break;
+    case "mode": {
+      const { handleModeCommand } = await import("../src/mode-cli.mjs");
+      await handleModeCommand(args);
+      break;
+    }
     case "rename":
       await handleRename(args);
       break;
