@@ -87,7 +87,8 @@ export function appChannel({ list = listSessions, send = sendToSession, ttlMs = 
       const sent = await send({ to: `${member.kind}:${member.sessionId}`, message: roomText(packet), project,
         fromName: `room ${packet.room} / ${packet.sender.id}`, list: ({ project }) => listApps(project),
         ...(read ? { read: true, timeoutMs } : {}) });
-      return { status: sent.status === "delivered" ? "sent" : sent.status ?? "unreachable", ...(sent.warning ? { warning: sent.warning } : {}),
+      // "queued": Codex took the message and starts the turn itself, so for a room it is as sent as "delivered".
+      return { status: ["delivered", "queued"].includes(sent.status) ? "sent" : sent.status ?? "unreachable", ...(sent.warning ? { warning: sent.warning } : {}),
         ...(sent.reply ? { reply: sent.reply } : {}) };
     },
   };

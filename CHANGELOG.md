@@ -14,6 +14,8 @@
 - A long Codex chat that Codex splits over several rollout files (`rollout-…-<chat id>_<segment id>.jsonl`) was missing from `consessus sessions` and could not be written to. It is listed again, and a reply is read from the file written last.
 - A Codex chat opened days ago but used in the last 12 hours was missing from the list. Every rollout folder is looked at now, not only the last days.
 - One-off `codex exec` runs, MCP runs and subagents are no longer listed as Codex chats.
+- In a room, a message Codex took into its queue was reported as `queued` instead of `sent`, and the room rules and member list were repeated in every message to that chat.
+- Waiting for an OpenCode answer could end as `unavailable` instead of `timeout` when the time ran out.
 
 ## 1.1.0 (2026-11-30)
 

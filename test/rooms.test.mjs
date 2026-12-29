@@ -804,3 +804,12 @@ test("a long roster is cut: twenty members and a count of the rest", async t => 
   assert.equal(intro.at(-1), "- and 6 more");
   assert.equal(intro[5], "- Codex \u00b7 gpt-6.2-sol (codex:thread-1) (this chat)");
 });
+
+test("a message taken into the Codex queue counts as sent in a room", async () => {
+  const { appChannel } = await import(new URL("../src/room-cli.mjs", import.meta.url));
+  const answer = { status: "replied", text: "OK" };
+  const channel = status => appChannel({ list: async () => ({ sessions: [], unavailable: [] }), send: async () => ({ status, reply: answer }) });
+  const member = { kind: "codex", sessionId: "thread-1", cwd: "/p" }, packet = { room: "demo", sender: { id: "claude:host" }, type: "message", text: "hi" };
+  assert.deepEqual(await channel("queued").sendApp(member, packet), { status: "sent", reply: answer });
+  assert.equal((await channel("failed").sendApp(member, packet)).status, "failed");
+});
