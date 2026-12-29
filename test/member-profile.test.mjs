@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
-import { claudeTranscript, readClaudeTail } from "../src/claude-replies.mjs";
+import { claudeSessionMode, claudeTranscript, readClaudeTail } from "../src/claude-replies.mjs";
 import { antigravityRecord, claudeRecord, codexRecords, isProfile, readProfile, sanitizeProfile } from "../src/member-profile.mjs";
 
 const scratch = fileURLToPath(new URL("../tmp/agent-member-profiles/", import.meta.url));
@@ -117,12 +117,16 @@ test("Claude: the newest model, effort and permission mode are taken from the tr
   assert.doesNotMatch(JSON.stringify(found), /secret/);
 });
 
-test("Claude: only the end of the transcript is read, and what lies before it stays unknown", t => {
+test("Claude: the model comes from the end of the transcript only, the mode from the last prompt however far back", t => {
   const f = transcript(t);
   f.write(f.asked("plan"), f.said("claude-old-model"));
   f.write(...Array.from({ length: 40 }, () => ({ sessionId: SESSION, type: "user", message: { content: "x".repeat(1000) } })));
   f.write(f.said("claude-new-model"));
-  assert.deepEqual(f.read({ bytes: 4096 }), { model: "claude-new-model", effort: "high" });
+  assert.deepEqual(f.read({ bytes: 4096 }), { model: "claude-new-model", effort: "high", mode: "plan" });
+  // Every step size finds it, also when a step ends inside the line or is shorter than it.
+  for (const stepBytes of [7, 100, 1001, 4096]) {
+    assert.equal(claudeSessionMode({ sessionId: SESSION, cwd: CWD }, { home: f.home, stepBytes }), "plan");
+  }
   assert.deepEqual(f.read(), { model: "claude-new-model", effort: "high", mode: "plan" });
   // A read that starts inside a line drops that piece instead of parsing half of it.
   const size = fs.statSync(f.file).size, last = JSON.stringify(f.said("claude-new-model")).length + 1;

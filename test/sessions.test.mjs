@@ -451,3 +451,11 @@ test("Claude sessions are still listed when the process list cannot be read (a s
   const rows = await claudeSource({ list, commands: async () => { const error = new Error("spawn EPERM"); error.code = "EPERM"; throw error; } });
   assert.deepEqual(rows.map(row => [row.id, row.status, row.path]), [["s-1", "idle", "/work/p"]]);
 });
+
+test("the list says how many Claude sessions match the calling chat's mode", async () => {
+  const { formatSessions } = await import("../src/sessions.mjs");
+  const sessions = ["auto", "bypassPermissions", "default", "unknown"].map((mode, index) => ({ app: "claude", id: `session-${index}`, status: "idle", mode, asks: "unknown" }));
+  const caller = { app: "antigravity", mode: "turbo", fromMode: "bypass" };
+  assert.match(formatSessions({ sessions, unavailable: [] }, { caller }), /antigravity chat \(turbo\): 1 Claude session\(s\) run in a matching mode, 2 would hold/);
+  assert.doesNotMatch(formatSessions({ sessions, unavailable: [] }), /would hold/);
+});

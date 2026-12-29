@@ -21,6 +21,7 @@ import { readProfile } from "../src/member-profile.mjs";
 import { watchSessions, formatWatchEvent } from "../src/watch.mjs";
 import { sendToSession } from "../src/send-router.mjs";
 import { sendToClaude } from "../src/claude-send.mjs";
+import { callerMode } from "../src/permission-modes.mjs";
 import {
   listLiveSessions,
   resolveTargetSession,
@@ -85,6 +86,9 @@ ${BOLD}OPTIONS:${RESET}
                               without permission prompts). Needed to send to a Claude session from outside a Claude
                               session (another app's shell, a detached job, a sandbox) unless --from-address or
                               --from-session is given; without it that send stops and sends nothing. Recommended otherwise.
+                              An Antigravity chat can leave it out: its real mode is read, and a wrong one is refused
+    --allow-hold              Send to a Claude session even though its mode differs from the sender's: the Claude app
+                              holds the message until its owner approves it. Without this nothing is sent
                               A send to a Claude session prints a receipt read from the session's own record: recorded,
                               unconfirmed (not written down within 4 seconds) or unknown (a listener or a socket path)
     --from-address <uds:...>  Running listener address for replies and receipts
@@ -333,7 +337,7 @@ async function handleSend(args) {
     const seconds = args.timeout === undefined ? undefined : Number(args.timeout);
     if (seconds !== undefined && !(seconds > 0)) throw new Error("--timeout takes a number of seconds");
     const result = await sendToSession({ to: String(to), message: String(message), fromName: args["from-name"] || "consessus", fromMode: args["from-mode"],
-      read: args.read === true, timeoutMs: seconds === undefined ? undefined : seconds * 1000 });
+      allowHold: args["allow-hold"] === true, read: args.read === true, timeoutMs: seconds === undefined ? undefined : seconds * 1000 });
     if (result.warning) console.error(`Note: ${result.warning}`);
     console.log(JSON.stringify(result, null, 2));
     if (result.status === "failed") process.exitCode = 1;
@@ -347,6 +351,7 @@ async function handleSend(args) {
     fromSessionId: args["from-session"],
     fromName: args["from-name"] || "consessus",
     fromMode: args["from-mode"],
+    allowHold: args["allow-hold"] === true,
     priority: args.priority || "next",
     raw: Boolean(args.raw),
   });
@@ -606,7 +611,7 @@ async function main() {
   switch (cmd) {
     case "sessions": {
       const found = await listSessions({ project: typeof args.project === "string" ? args.project : undefined, profileOf: readProfile });
-      process.stdout.write(args.json ? JSON.stringify(found, null, 2) + "\n" : formatSessions(found));
+      process.stdout.write(args.json ? JSON.stringify(found, null, 2) + "\n" : formatSessions(found, { caller: callerMode() }));
       break;
     }
     case "watch": {

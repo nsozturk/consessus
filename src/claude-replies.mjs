@@ -17,6 +17,39 @@ export function claudeTranscript({ sessionId, cwd, home = claudeHome() }) {
   return path.join(home, "projects", cwd.replace(/[^A-Za-z0-9]/g, "-"), `${sessionId}.jsonl`);
 }
 
+// The permission mode of the session's last prompt. Long sessions put that prompt far from the end of the file
+// (28 MB was measured), so the file is read backwards in steps until it is found.
+const MAX_MODE_SCAN = 512 * 1024 * 1024;
+export function claudeSessionMode({ sessionId, cwd }, { home = claudeHome(), uid = process.getuid(), stepBytes = MAX_STEP } = {}) {
+  let fd;
+  try {
+    fd = fs.openSync(claudeTranscript({ sessionId, cwd, home }), fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+    const stat = fs.fstatSync(fd);
+    if (!stat.isFile() || stat.uid !== uid || (stat.mode & 0o022) !== 0) return undefined;
+    let position = stat.size, lineRest = Buffer.alloc(0);
+    while (position > 0 && stat.size - position < MAX_MODE_SCAN) {
+      const start = Math.max(0, position - stepBytes);
+      const chunk = Buffer.alloc(position - start);
+      const read = fs.readSync(fd, chunk, 0, chunk.length, start);
+      const block = Buffer.concat([chunk.subarray(0, read), lineRest]);
+      // The first piece may be the end of a line that starts in the step before this one.
+      const lineStart = start === 0 ? 0 : block.indexOf(0x0a) + 1;
+      position = start;
+      if (start > 0 && lineStart === 0) { lineRest = block; continue; }
+      lineRest = block.subarray(0, lineStart);
+      const lines = block.subarray(lineStart).toString("utf8").split("\n");
+      for (let i = lines.length - 1; i >= 0; i--) {
+        if (!lines[i].includes('"permissionMode"')) continue;
+        let row;
+        try { row = JSON.parse(lines[i]); } catch { continue; }
+        if (row?.type === "user" && row.sessionId === sessionId && row.isSidechain !== true && typeof row.permissionMode === "string") return row.permissionMode;
+      }
+    }
+  } catch {}
+  finally { if (fd !== undefined) fs.closeSync(fd); }
+  return undefined;
+}
+
 // Reads whole lines from `offset` on; a negative offset counts back from the end of the file.
 // Only the owner's own regular file is read, never through a link.
 function readFrom(file, offset, uid) {

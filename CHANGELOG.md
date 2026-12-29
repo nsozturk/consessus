@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **A send to a Claude session compares the two permission modes first.** When they differ, the Claude app would hold the message, so nothing is sent and the error says what the owner can change in which app. `--allow-hold` sends it anyway, for the owner to approve there. Consessus still never changes a mode and never rewrites a declared one.
+- An Antigravity chat no longer needs `--from-mode`: its own preset is read, and a declaration that contradicts it is refused.
+- `consessus sessions`, run from an Antigravity chat, says how many Claude sessions match that chat's mode.
+
+### Fixed
+
+- The permission mode of a Claude session whose last prompt lies more than 2 MB before the end of its transcript was shown as `-`.
+
 ## 1.1.0 (2026-11-30)
 
 ### Added

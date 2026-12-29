@@ -30,6 +30,7 @@ function harness({ inside, receipt = "recorded", status = "idle" } = {}) {
   const target = { pid: 4242, sessionId: "11111111-2222-4333-8444-555555555555", cwd: "/work/p", status, messagingSocketPath: "/fixture/t.sock" };
   const options = {
     target: "4242", message: "hello", inside: async () => inside, resolve: async () => target, mark: () => 10, hasRecord: () => true,
+    caller: () => undefined, readMode: () => undefined,
     send: async input => { log.sends.push(input); return { msgId: "m-1", target }; },
     register: async () => { log.registered++; return { socketPath: socket, sessionId: "peer-session", cleanup: () => { log.cleaned++; } }; },
     confirm: async input => { log.confirms.push({ ...input, registeredNow: log.registered - log.cleaned }); return receipt; },
@@ -104,4 +105,31 @@ test("a declared mode that differs from the session's own mode is named as the r
   for (const [from, mode] of [["bypass", "bypassPermissions"], ["prompting", "default"], ["prompting", "plan"], [undefined, "default"], ["bypass", "unknown"], ["bypass", undefined], ["bypass", ""]]) {
     assert.equal(modeMismatch(from, mode), undefined);
   }
+});
+
+test("a message the Claude app would hold is not sent, unless the caller asks for the owner's approval there", async t => {
+  const h = harness({ inside: false });
+  t.after(h.cleanup);
+  const mismatched = { ...h.options, fromMode: "bypass", readMode: () => "auto" };
+  await assert.rejects(sendToClaude(mismatched), /Not sent\..*runs in auto.*In Antigravity, you change it.*--allow-hold/);
+  assert.deepEqual([h.log.sends.length, h.log.registered], [0, 0]);
+  await sendToClaude({ ...mismatched, allowHold: true });
+  // The declaration stays the sender's own: it is never rewritten to fit the receiving session.
+  assert.equal(h.log.sends[0].fromMode, "bypass");
+  await sendToClaude({ ...h.options, fromMode: "bypass", readMode: () => "bypassPermissions" });
+  await sendToClaude({ ...h.options, fromMode: "prompting", readMode: () => "auto" });
+  await sendToClaude({ ...h.options, fromMode: "bypass", readMode: () => undefined });
+  assert.equal(h.log.sends.length, 4);
+});
+
+test("an Antigravity chat's own mode is read, and a declaration that contradicts it is refused", async t => {
+  const h = harness({ inside: false });
+  t.after(h.cleanup);
+  const turbo = { ...h.options, caller: () => ({ app: "antigravity", mode: "turbo", fromMode: "bypass" }) };
+  await sendToClaude({ ...turbo, readMode: () => "bypassPermissions" });
+  assert.equal(h.log.sends[0].fromMode, "bypass");
+  await assert.rejects(sendToClaude({ ...turbo, fromMode: "prompting", readMode: () => "auto" }), /runs in turbo, which is --from-mode bypass, not prompting/);
+  await assert.rejects(sendToClaude({ ...turbo, fromMode: "prompting", readMode: () => "auto", allowHold: true }), /runs in turbo/);
+  await assert.rejects(sendToClaude({ ...turbo, readMode: () => "auto" }), /Not sent/);
+  assert.equal(h.log.sends.length, 1);
 });
