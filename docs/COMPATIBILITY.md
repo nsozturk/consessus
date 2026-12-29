@@ -27,7 +27,7 @@ these and marks the ones that differ. Please include its output when you report 
 ### A newer app version that breaks a channel
 
 - **ChatGPT / Codex desktop app 26.1117.41037 (seen on 2026-11-21).** This build opens no local IPC socket, so Consessus cannot list or write to Codex desktop chats: `consessus sessions` says Codex is not available. With 26.1111.71025 installed again on the same Mac the socket was back.
-  - 26.1218.102019 (seen on 2026-12-29) does not listen on the socket either: a leftover `ipc.sock` file refuses connections. Its chats are listed from their rollout files and written to with `codex queue`; a delivery to this build is not measured yet.
+  - 26.1218.102019 (seen on 2026-12-29) does not listen on the socket either: a leftover `ipc.sock` file refuses connections. Its chats are listed from their rollout files and written to with `codex queue`; measured on 2026-12-29: an idle chat takes the message within seconds and answers, a busy one shows it as a Queue/Steer card.
 
 ### Getting the tested Codex desktop build again
 
@@ -108,7 +108,7 @@ touching the receiving app. The project room rows say what was observed.
 
 ## Not covered yet
 
-- Codex VS Code extension and terminal CLI sessions are discovered from recent rollout files (`~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl`, touched in the last 12 hours) when not owned by the Codex desktop socket, queued via the direct `codex queue` binary (with stdin closed and no permission flags), and read back from the next `task_complete` event in the rollout file. Verified live on 2026-11-28 from Codex CLI `0.163.0` to a VS Code extension session (`0.171.0-alpha.13`) while idle; busy-turn queuing and closed VS Code windows are not measured live yet.
+- Codex VS Code extension and terminal CLI sessions are discovered from recent rollout files (`~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl`, touched in the last 12 hours, whenever the chat was opened; `codex exec` runs, MCP runs and subagents are left out) when not owned by the Codex desktop socket, queued via the direct `codex queue` binary (with stdin closed and no permission flags), and read back from the next `task_complete` event in the rollout file. Verified live on 2026-11-28 from Codex CLI `0.163.0` to a VS Code extension session (`0.171.0-alpha.13`) while idle; busy-turn queuing and closed VS Code windows are not measured live yet.
 - The `agy` CLI.
 - Gemini CLI.
 - Cursor CLI.

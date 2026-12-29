@@ -83,29 +83,18 @@ function readAppendedLines(file, fromOffset, maxBytes = 2 * 1024 * 1024) {
   } finally { fs.closeSync(fd); }
 }
 
-function recentDateDirs(sessionsDir, recentMs, nowMs) {
-  const dirs = [];
-  const seen = new Set();
-  const days = Math.max(1, Math.ceil(recentMs / 86_400_000)) + 1;
-  for (let d = 0; d <= days; d++) {
-    const dt = new Date(nowMs - d * 86_400_000);
-    // Check both local date and UTC date folders because rollout dirs use local calendar dates.
-    for (const [y, m, day] of [
-      [dt.getFullYear(), dt.getMonth() + 1, dt.getDate()],
-      [dt.getUTCFullYear(), dt.getUTCMonth() + 1, dt.getUTCDate()],
-    ]) {
-      const rel = path.join(String(y), String(m).padStart(2, "0"), String(day).padStart(2, "0"));
-      if (seen.has(rel)) continue;
-      seen.add(rel);
-      const full = path.join(sessionsDir, rel);
-      try {
-        const stat = fs.lstatSync(full);
-        if (stat.isDirectory() && !stat.isSymbolicLink()) dirs.push(full);
-      } catch {}
-    }
-  }
-  return dirs;
+// Every rollout file, whatever its folder: the folder is the day a chat was opened, and an old chat may be in use today.
+function rolloutFiles(home) {
+  let entries;
+  try { entries = fs.readdirSync(path.join(home, "sessions"), { recursive: true, withFileTypes: true }); } catch { return []; }
+  return entries.flatMap(entry => {
+    const id = entry.isFile() ? ROLLOUT_RE.exec(entry.name)?.[1].toLowerCase() : undefined;
+    return id ? [{ id, file: path.join(entry.parentPath ?? entry.path, entry.name) }] : [];
+  });
 }
+
+// One-off `codex exec` runs, subagents and MCP runs are no chats: nobody is there to read a message.
+const NOT_CHATS = new Set(["exec", "mcp", "subagent"]);
 
 function jsonStringField(text, key) {
   const match = new RegExp(`"${key}"\\s*:\\s*("(?:[^"\\\\]|\\\\.)*")`).exec(text);
@@ -126,7 +115,7 @@ function parseRolloutMeta(file) {
       id,
       cwd: typeof p.cwd === "string" && path.isAbsolute(p.cwd) ? p.cwd : null,
       originator: typeof p.originator === "string" ? p.originator : "",
-      source: typeof p.source === "string" ? p.source : "",
+      source: typeof p.source === "string" ? p.source : p.source ? "subagent" : "",
       cliVersion: typeof p.cli_version === "string" ? p.cli_version : "",
     };
   }
@@ -140,7 +129,7 @@ function parseRolloutMeta(file) {
     id,
     cwd: typeof cwd === "string" && path.isAbsolute(cwd) ? cwd : null,
     originator: jsonStringField(prefix, "originator") ?? "",
-    source: jsonStringField(prefix, "source") ?? "",
+    source: /"source"\s*:\s*\{/.test(prefix) ? "subagent" : jsonStringField(prefix, "source") ?? "",
     cliVersion: jsonStringField(prefix, "cli_version") ?? "",
   };
 }
@@ -173,31 +162,21 @@ function inspectRolloutState(file) {
 // that are not already owned by the Codex desktop socket (for example VS Code extension or terminal CLI sessions).
 export function discoverCodexRollouts({ home = codexHome(), recentMs = 12 * 3600_000, nowMs = Date.now(),
   excludeIds = new Set(), maxFiles = MAX_SCAN_FILES, uid = process.getuid?.() } = {}) {
-  const sessionsDir = path.join(home, "sessions");
   const candidates = [];
-  for (const dir of recentDateDirs(sessionsDir, recentMs, nowMs)) {
-    let entries;
-    try { entries = fs.readdirSync(dir); } catch { continue; }
-    for (const name of entries) {
-      const match = ROLLOUT_RE.exec(name);
-      if (!match) continue;
-      const id = match[1];
-      if (excludeIds.has(id)) continue;
-      const full = path.join(dir, name);
-      if (!isRegularOwnedFile(full, uid)) continue;
-      let stat;
-      try { stat = fs.statSync(full); } catch { continue; }
-      if (nowMs - stat.mtimeMs > recentMs) continue;
-      candidates.push({ id, file: full, mtimeMs: stat.mtimeMs });
-    }
+  for (const { id, file } of rolloutFiles(home)) {
+    if (excludeIds.has(id) || !isRegularOwnedFile(file, uid)) continue;
+    let mtimeMs;
+    try { mtimeMs = fs.statSync(file).mtimeMs; } catch { continue; }
+    if (nowMs - mtimeMs <= recentMs) candidates.push({ id, file, mtimeMs });
   }
   candidates.sort((a, b) => b.mtimeMs - a.mtimeMs);
   const byId = new Map();
-  for (const item of candidates.slice(0, maxFiles)) {
+  for (const item of candidates) {
+    if (byId.size >= maxFiles) break;
     if (byId.has(item.id)) continue;
     let meta;
     try { meta = parseRolloutMeta(item.file); } catch { continue; }
-    if (!meta || meta.id !== item.id) continue;
+    if (!meta || meta.id.toLowerCase() !== item.id || NOT_CHATS.has(meta.source)) continue;
     let state = { status: "idle" };
     try { state = inspectRolloutState(item.file); } catch {}
     byId.set(item.id, {
@@ -214,22 +193,15 @@ export function discoverCodexRollouts({ home = codexHome(), recentMs = 12 * 3600
   return [...byId.values()];
 }
 
-export function findCodexRollout(threadId, { home = codexHome(), lookbackDays = 7, nowMs = Date.now(), uid = process.getuid?.() } = {}) {
+export function findCodexRollout(threadId, { home = codexHome(), uid = process.getuid?.() } = {}) {
   if (typeof threadId !== "string" || !UUID_RE.test(threadId)) return null;
-  const sessionsDir = path.join(home, "sessions");
   // Only the file written last still grows: a reply never appears in an earlier segment.
   let newest = null, newestMs = -Infinity;
-  for (const dir of recentDateDirs(sessionsDir, lookbackDays * 86_400_000, nowMs)) {
-    let entries;
-    try { entries = fs.readdirSync(dir); } catch { continue; }
-    for (const name of entries) {
-      if (ROLLOUT_RE.exec(name)?.[1].toLowerCase() !== threadId.toLowerCase()) continue;
-      const full = path.join(dir, name);
-      if (!isRegularOwnedFile(full, uid)) continue;
-      let mtimeMs;
-      try { mtimeMs = fs.statSync(full).mtimeMs; } catch { continue; }
-      if (mtimeMs > newestMs) { newest = full; newestMs = mtimeMs; }
-    }
+  for (const { id, file } of rolloutFiles(home)) {
+    if (id !== threadId.toLowerCase() || !isRegularOwnedFile(file, uid)) continue;
+    let mtimeMs;
+    try { mtimeMs = fs.statSync(file).mtimeMs; } catch { continue; }
+    if (mtimeMs > newestMs) { newest = file; newestMs = mtimeMs; }
   }
   return newest;
 }

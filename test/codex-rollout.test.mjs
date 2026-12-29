@@ -79,6 +79,26 @@ test("a chat split over several rollout files is listed once, under its own id, 
   assert.equal(findCodexRollout(chatId, { home, nowMs }), first);
 });
 
+test("a chat opened long ago but used now is listed; exec runs, MCP runs and subagents are not", () => {
+  const home = tmp("consessus-rollout-old-");
+  const nowMs = Date.now();
+  const id = last => `11111111-2222-7333-8444-55555555556${last}`;
+  const date = new Date(nowMs - 111 * 86_400_000);
+  const old = writeRollout(home, id(0), [meta(id(0), "/work/old", "vscode")], { date });
+  writeRollout(home, id(1), [meta(id(1), "/work/exec", "exec")]);
+  writeRollout(home, id(2), [meta(id(2), "/work/sub", { subagent: { thread_spawn: { depth: 1 } } })]);
+  writeRollout(home, id(3), [meta(id(3), "/work/mcp", "mcp")]);
+  // The same mark, in a first line too long to be read whole.
+  const long = meta(id(4), "/work/long", { subagent: "review" });
+  long.payload.base_instructions.text = "x".repeat(300_000);
+  writeRollout(home, id(4), [long]);
+  writeRollout(home, id(5), [meta(id(5), "/work/cli", "cli")]);
+  assert.deepEqual(discoverCodexRollouts({ home, nowMs }).map(row => row.id).sort(), [id(0), id(5)]);
+  // Exec runs do not use up the limit of listed chats.
+  assert.equal(discoverCodexRollouts({ home, nowMs, maxFiles: 2 }).length, 2);
+  assert.equal(findCodexRollout(id(0), { home }), old);
+});
+
 test("codexSource combines desktop threads with rollout sessions and stays available when desktop is down but rollouts exist", async () => {
   const home = tmp("consessus-codex-src-");
   const idRollout = "11111111-2222-7333-8444-555555555550";
