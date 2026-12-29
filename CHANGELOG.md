@@ -4,6 +4,7 @@
 
 ### Added
 
+- **Work orders: a task of yours that a chat may do without asking you again.** `consessus order <app>:<id> --message <task>` records the task in an owner-only file and sends the chat only its number. The chat reads the record itself with `consessus order show <id>`, which says whether the order is open and meant for that chat; the message alone orders nothing. An order lasts at most 24 hours and can be withdrawn with `consessus order revoke <id>`. Only an identified chat or your own terminal can record one. Whether a chat acts on it is up to that chat's own rules, and no app's permission prompt is changed.
 - **A send to a Claude session compares the two permission modes first.** When they differ, the Claude app would hold the message, so nothing is sent and the error says what the owner can change in which app. `--allow-hold` sends it anyway, for the owner to approve there. Consessus still never changes a mode and never rewrites a declared one.
 - An Antigravity chat no longer needs `--from-mode`: its own preset is read, and a declaration that contradicts it is refused.
 - `consessus sessions`, run from an Antigravity chat, says how many Claude sessions match that chat's mode.

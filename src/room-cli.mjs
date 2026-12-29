@@ -27,7 +27,7 @@ export function openOwnerTty() {
   return fd;
 }
 
-function hasOwnerTty() {
+export function hasOwnerTty() {
   try { fs.closeSync(openOwnerTty()); return true; }
   catch { return false; }
 }

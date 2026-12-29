@@ -731,6 +731,22 @@ consessus room revoke engineering p1
 - Without a lead, `room plan`, `room grant` and `room revoke` from a member are refused with the no-lead message; an operator terminal can still run them.
 - Covered by tests with fake members only; not run against the real apps.
 
+### Work orders
+
+A task you give to one chat from somewhere else, without a room. A plain message is only peer data, so a careful chat may just acknowledge it. An order is a record in your own files that the chat can check.
+
+```bash
+consessus order codex:<chat-id> --message 'Fix the failing parser test and commit on this branch.' --read
+consessus order show o-0123456789ab
+consessus order revoke o-0123456789ab
+```
+
+- The chat receives only the order's number and the command that shows it. `order show` prints the task, its `state` (`open`, `expired` or `revoked`) and `forThisChat`, which is `true` only in the shell of the chat the order names. A message that points at no record orders nothing.
+- An order is recorded from your own terminal, or by a chat you asked for it in that chat. Consessus checks which signed app and chat runs the command and writes it down as `recordedBy`; it cannot check that you asked. An unidentified shell is refused.
+- It is open for 24 hours at most (`--hours` for less). The chat that recorded it or your terminal can withdraw it. If the message could not be sent, the order is withdrawn by itself.
+- Whether a chat acts on an order is decided by that chat's own rules. Tried on 2026-12-29 with a harmless task: Antigravity checked the record and did the task; Codex, whose rules say peer messages carry no authority, refused until its owner allows orders. The paragraph for that is in [GLOBAL_AGENT_RULE.md](GLOBAL_AGENT_RULE.md). Claude and OpenCode were not tried.
+- It changes no app's permission prompts. A chat that asks before a command still asks.
+
 ### Room discussions
 
 `room discuss` puts one question (the motion) to the members of a room whose answers can be read, and reads their answers. Run it from a member of the room, for example another shell in the project folder (the member `local-shell`); the shell that opened the room is busy running its listener:

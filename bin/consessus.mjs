@@ -70,6 +70,7 @@ ${BOLD}COMMANDS:${RESET}
   ${CYAN}agent${RESET} --name <name>                  Run a persistent UDS peer daemon Claude can message
   ${CYAN}wait${RESET} --name <name>                   Print the next unread peer frame and exit
   ${CYAN}room${RESET} <command>                       Open a project room, join, approve, send, discuss, assign tasks, or set its lead
+  ${CYAN}order${RESET} <app>:<id> --message <task>     Give a chat a task of yours that it may do without asking you again
   ${CYAN}rename${RESET} --to <target> --name <name>    Live-rename a running session's title
 
 ${BOLD}OPTIONS:${RESET}
@@ -117,6 +118,13 @@ ${BOLD}OPTIONS:${RESET}
     --codex-thread <uuid>     Relay selected Claude source into an existing Codex chat
     --relay-db <path>         SQLite journal (default: ./data/raw_consessus.sqlite)
     --relay-routing <mode>    queue (default), hybrid, or immediate (all messages direct)
+
+  ${GREEN}order:${RESET}
+    <app>:<id> --message <task> [--hours <n>] [--read [--timeout <s>]]
+                              Records the task in your own files and sends the chat only its number. Open for 24 hours
+                              at most. Run it from your terminal, or let a chat run it when you asked for it there
+    show <order-id>           What the record says: the task, its state, and whether it is meant for this chat
+    revoke <order-id>         Withdraw it. The chat that recorded it or your own terminal only
 
   ${GREEN}wait:${RESET}
     --name <name>             Peer inbox name
@@ -359,6 +367,37 @@ async function handleSend(args) {
     `Frame written (msg_id=${res.msgId}) to PID ${res.target.pid} (${res.target.name || res.target.messagingSocketPath}); receipt ${res.receipt}${res.via === "registered-peer" ? " (sent as a registered peer)" : ""}`
   );
   if (res.note) console.error(`Note: ${res.note}`);
+}
+
+async function handleOrder(args) {
+  const [, action, id] = args._;
+  const { openOrders, orderCaller, orderMessage } = await import("../src/orders.mjs");
+  const orders = openOrders();
+  const print = data => console.log(JSON.stringify(data, null, 2));
+  if (action === "show") return print(orders.show(id));
+  const [{ createRoomIdentity }, { hasOwnerTty }, { resolveTarget }] = await Promise.all([
+    import("../src/room-identity.mjs"), import("../src/room-cli.mjs"), import("../src/send-router.mjs")]);
+  const by = orderCaller({ hostKind: await createRoomIdentity().callerApp(), ownerTerminal: hasOwnerTty() });
+  if (action === "revoke") { orders.revoke(id, by); return print(orders.show(id)); }
+  if (!/^(claude|codex|antigravity|opencode):/.test(String(action))) throw new Error("Use order <app>:<id> --message <task>, order show <id> or order revoke <id>");
+  const number = key => args[key] === undefined ? undefined : typeof args[key] === "string" ? Number(args[key]) : NaN;
+  const hours = number("hours"), seconds = number("timeout");
+  if (seconds !== undefined && !(seconds > 0)) throw new Error("--timeout takes a number of seconds");
+  const listed = await listSessions();
+  const target = resolveTarget(action, listed.sessions, listed.unavailable);
+  const order = orders.record({ to: target, text: args.message, by, ...(hours === undefined ? {} : { hours }) });
+  let sent;
+  try {
+    sent = await sendToSession({ to: `${target.app}:${target.id}`, message: orderMessage(order.id), fromName: by, fromMode: args["from-mode"],
+      allowHold: args["allow-hold"] === true, read: args.read === true, timeoutMs: seconds === undefined ? undefined : seconds * 1000, list: async () => listed });
+  } catch (error) {
+    // Nothing was sent, so nothing may stay open that a later message could point at.
+    orders.revoke(order.id, by);
+    throw error;
+  }
+  if (sent.status === "failed") { orders.revoke(order.id, by); process.exitCode = 1; }
+  if (sent.warning) console.error(`Note: ${sent.warning}`);
+  print({ order: order.id, until: order.until, ...sent });
 }
 
 async function handleRename(args) {
@@ -657,6 +696,9 @@ async function main() {
       await handleRoomCommand(args);
       break;
     }
+    case "order":
+      await handleOrder(args);
+      break;
     case "rename":
       await handleRename(args);
       break;
