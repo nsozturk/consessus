@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { LEAD, SECOND, THIRD, fixture, git, plan, statesOf } from "./run-fixture.mjs";
 import { formatRunReport } from "../src/run-loop.mjs";
+import { reportBack } from "../src/run-cli.mjs";
 import { parseChoice, parsePosition, parseProposal, parseScores, parseVote, rankIdeas, tally } from "../src/run-council.mjs";
 import { paidProblems, readUsage } from "../src/preflight.mjs";
 
@@ -94,6 +95,22 @@ test("a plan run ends with the plan; a later run starts from it without planning
   assert.deepEqual([planned.reason, planned.tasks.length, kinds(first).includes("work")], ["the joint plan is ready", 0, false]);
   const second = fixture(t, { plan: planned.result }), state = await second.drive(await second.start());
   assert.deepEqual([statesOf(state), kinds(second)[0]], [["merged", "merged"], "work"]);
+});
+
+test("a plan only one chat stands behind is not called joint", async t => {
+  const silent = fixture(t, { kind: "plan", act: { propose: ({ member }) => member.id === "second" ? "no idea" : plan("one.txt"), agree: () => "hm" } });
+  const alone = await silent.drive(await silent.start());
+  assert.match(alone.reason, /fewer than two members were left/);
+  assert.equal(alone.tasks.length, 0);
+});
+
+test("the report goes to the chat that asked: once when it is opened, once more when not, never to Claude", async t => {
+  const run = fixture(t, { kind: "plan" }), { orders } = run.base, log = () => {};
+  for (const [by, opens, sends] of [["codex:lead", true, 1], ["codex:lead", false, 2], ["claude:lead", true, 0], ["local-operator", true, 0]]) {
+    const sent = [];
+    await reportBack({ ...run.run, by }, orders, "/tmp/report.md", log, { waitMs: 60, stepMs: 5, send: async ({ to, message }) => { sent.push(to); if (opens) orders.show(message.match(/o-[0-9a-f]{12}/)[0], { CODEX_THREAD_ID: "lead" }); } });
+    assert.deepEqual(sent, Array(sends).fill(by));
+  }
 });
 
 test("the owner may move in their own checkout while chats only think", async t => {

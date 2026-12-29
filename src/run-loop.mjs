@@ -215,6 +215,8 @@ export async function createLoop({ run, directory, orders, send, usageOf, whyOve
       const replies = others.length || state.round ? await round("agree", others, () => ask.agree(path.join(directory, "draft.md"))) : {};
       if (!replies) return;
       state.positions = Object.entries(replies).map(([by, reply]) => ({ by, ...reply }));
+      // One chat's plan is not a joint one, and nothing goes on with fewer than two.
+      if (!state.positions.length) return finish("there is a draft, but fewer than two members were left to stand behind it");
       const objections = state.positions.filter(position => !position.agrees);
       say(`joint draft: ${state.positions.length - objections.length} agree, ${objections.length} object`);
       if (objections.length && state.drafts < 2) { state.objections = objections.map(({ reason }) => `- ${reason}`).join("\n").slice(0, 2500); state.phase = "draft"; return; }
