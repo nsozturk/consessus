@@ -29,15 +29,17 @@ export async function readOpencodeReply({ session, after, timeoutMs = 120_000, p
   const deadline = performance.now() + timeoutMs;
   for (;;) {
     let page;
+    const left = deadline - performance.now();
     try {
       // ponytail: one page of the newest 200. A turn that adds more than 200 messages after the marker
       // pushes the marker out of the page and ends as "timeout"; follow cursor.next if that ever happens.
       const reply = await request(`${origin}/api/session/${session}/message?order=desc&limit=200`,
-        { headers, signal: AbortSignal.timeout(Math.max(1, Math.ceil(Math.min(3000, deadline - performance.now())))) });
+        { headers, signal: AbortSignal.timeout(Math.max(1, Math.ceil(Math.min(3000, left)))) });
       if (!reply.ok) return { status: "unavailable", reason: `HTTP ${reply.status}` };
       page = (await reply.json())?.data;
     } catch (error) {
-      if (performance.now() >= deadline) return { status: "timeout" };
+      // A timer may fire a moment early, so a request cut off by the deadline is known by its limit, not by the clock.
+      if (performance.now() >= deadline || (error?.name === "TimeoutError" && left <= 3000)) return { status: "timeout" };
       return { status: "unavailable", reason: error?.name === "TimeoutError" ? "no answer from the server" : "unreachable" };
     }
     if (!Array.isArray(page)) return { status: "unavailable", reason: "unexpected message list" };
