@@ -27,6 +27,7 @@ these and marks the ones that differ. Please include its output when you report 
 ### A newer app version that breaks a channel
 
 - **ChatGPT / Codex desktop app 26.1117.41037 (seen on 2026-11-21).** This build opens no local IPC socket, so Consessus cannot list or write to Codex desktop chats: `consessus sessions` says Codex is not available. With 26.1111.71025 installed again on the same Mac the socket was back.
+  - 26.1218.102019 (seen on 2026-12-29) does not listen on the socket either: a leftover `ipc.sock` file refuses connections. Its chats are listed from their rollout files and written to with `codex queue`; a delivery to this build is not measured yet.
 
 ### Getting the tested Codex desktop build again
 

@@ -63,6 +63,22 @@ test("discoverCodexRollouts reads recent non-desktop rollouts, detects busy/idle
   assert.equal(findCodexRollout(idLink, { home, nowMs }), null);
 });
 
+test("a chat split over several rollout files is listed once, under its own id, from the file written last", () => {
+  const home = tmp("consessus-rollout-split-");
+  const nowMs = Date.now();
+  const chatId = "11111111-2222-7333-8444-555555555550", segmentId = "99999999-2222-7333-8444-555555555551";
+  const done = { timestamp: "2026-11-28T12:01:05.000Z", type: "event_msg", payload: { type: "task_complete" } };
+  const first = writeRollout(home, chatId, [meta(chatId), { ...done, payload: { type: "task_started" } }], { mtimeMs: nowMs - 3600_000 });
+  const later = writeRollout(home, `${chatId}_${segmentId}`, [meta(chatId), done], { mtimeMs: nowMs - 1000 });
+  const found = discoverCodexRollouts({ home, nowMs });
+  assert.deepEqual(found.map(row => [row.id, row.status, row.rolloutPath]), [[chatId, "idle", later]]);
+  assert.equal(findCodexRollout(chatId, { home, nowMs }), later);
+  assert.equal(findCodexRollout(segmentId, { home, nowMs }), null);
+  // Without the later file the first one is still found.
+  fs.rmSync(later);
+  assert.equal(findCodexRollout(chatId, { home, nowMs }), first);
+});
+
 test("codexSource combines desktop threads with rollout sessions and stays available when desktop is down but rollouts exist", async () => {
   const home = tmp("consessus-codex-src-");
   const idRollout = "11111111-2222-7333-8444-555555555550";

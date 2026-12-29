@@ -6,7 +6,8 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { bounded } from "./codex-replies.mjs";
 
 const UUID_RE = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
-const ROLLOUT_RE = /^rollout-.*-([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})\.jsonl$/i;
+// Codex splits a long chat over several files: the later ones are named <chat id>_<segment id>.
+const ROLLOUT_RE = /^rollout-.*?-([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})(?:_[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})?\.jsonl$/i;
 const HEAD_BYTES = 256 * 1024;
 const TAIL_BYTES = 256 * 1024;
 const MAX_SCAN_FILES = 200;
@@ -215,18 +216,22 @@ export function discoverCodexRollouts({ home = codexHome(), recentMs = 12 * 3600
 
 export function findCodexRollout(threadId, { home = codexHome(), lookbackDays = 7, nowMs = Date.now(), uid = process.getuid?.() } = {}) {
   if (typeof threadId !== "string" || !UUID_RE.test(threadId)) return null;
-  const suffix = `-${threadId.toLowerCase()}.jsonl`;
   const sessionsDir = path.join(home, "sessions");
+  // Only the file written last still grows: a reply never appears in an earlier segment.
+  let newest = null, newestMs = -Infinity;
   for (const dir of recentDateDirs(sessionsDir, lookbackDays * 86_400_000, nowMs)) {
     let entries;
     try { entries = fs.readdirSync(dir); } catch { continue; }
     for (const name of entries) {
-      if (!name.startsWith("rollout-") || !name.toLowerCase().endsWith(suffix)) continue;
+      if (ROLLOUT_RE.exec(name)?.[1].toLowerCase() !== threadId.toLowerCase()) continue;
       const full = path.join(dir, name);
-      if (isRegularOwnedFile(full, uid)) return full;
+      if (!isRegularOwnedFile(full, uid)) continue;
+      let mtimeMs;
+      try { mtimeMs = fs.statSync(full).mtimeMs; } catch { continue; }
+      if (mtimeMs > newestMs) { newest = full; newestMs = mtimeMs; }
     }
   }
-  return null;
+  return newest;
 }
 
 // Sends a message to a Codex thread via the native `codex queue` subcommand.
