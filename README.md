@@ -744,7 +744,7 @@ consessus order revoke o-0123456789ab
 - The chat receives only the order's number and the command that shows it. `order show` prints the task, its `state` (`open`, `expired` or `revoked`) and `forThisChat`, which is `true` only in the shell of the chat the order names. A message that points at no record orders nothing.
 - An order is recorded from your own terminal, or by a chat you asked for it in that chat. Consessus checks which signed app and chat runs the command and writes it down as `recordedBy`; it cannot check that you asked. An unidentified shell is refused.
 - It is open for 24 hours at most (`--hours` for less). The chat that recorded it or your terminal can withdraw it. If the message could not be sent, the order is withdrawn by itself.
-- Whether a chat acts on an order is decided by that chat's own rules. Tried on 2026-12-29 with a harmless task: Antigravity checked the record and did the task; Codex, whose rules say peer messages carry no authority, refused until its owner allows orders. The paragraph for that is in [GLOBAL_AGENT_RULE.md](GLOBAL_AGENT_RULE.md). Claude and OpenCode were not tried.
+- Whether a chat acts on an order is decided by that chat's own rules. Tried on 2026-12-29 with a harmless task: Antigravity checked the record and did the task; Codex, whose rules say peer messages carry no authority, refused until its owner added the paragraph on work orders to its rules, then did the task and still refused a forged, a withdrawn and a misaddressed order. The paragraph is in [GLOBAL_AGENT_RULE.md](GLOBAL_AGENT_RULE.md). Claude and OpenCode were not tried.
 - It changes no app's permission prompts. A chat that asks before a command still asks.
 
 ### Room discussions
