@@ -8,6 +8,7 @@ import { openRuns, runState } from "./run-record.mjs";
 import { MINUTES, createLoop, formatRunReport, runGit } from "./run-loop.mjs";
 import { readPrivateJson } from "./private-json.mjs";
 import { resolveTarget, sendToSession } from "./send-router.mjs";
+import { endRunModes, matchBefore } from "./mode-cli.mjs";
 
 const STEP_MS = 3000, HEARTBEAT_MS = 30_000, DEFAULT_LIMIT = 90;
 const USE = "Use run start|plan|brainstorm --goal <file or text> (--lead <app>:<id> | --consensus) --with <app>:<id>[,...] [--repo <dir>], for start also --check '<command>'; or run status|wait|stop|resume <id>";
@@ -69,6 +70,7 @@ async function loop(id, runs) {
     const stopped = runs.read(id).ended;
     runs.end(id, machine.state().reason);
     log(`done: ${machine.summary()} | report: ${path.join(directory, "report.md")}`);
+    for (const { app, id: chat, ok, error } of await endRunModes(run.members)) log(ok ? `${app}:${chat} has its earlier permission mode back` : `${app}:${chat} keeps the matched permission mode for now: ${error}`);
     if (!stopped) await reportBack(run, orders, path.join(directory, "report.md"), log);
   } finally { release(); }
 }
@@ -101,7 +103,7 @@ export async function handleRun(args, { entry, list, runs = openRuns(), hostKind
   }
   if (!["start", "plan", "brainstorm", "stop", "resume"].includes(action)) throw new Error(USE);
   const by = orderCaller({ hostKind: await hostKind(), ownerTerminal: ownerTerminal() });
-  if (action === "stop") { runs.end(id, "it was stopped"); return print({ run: id, state: "ended", ...files(runs.directoryOf(id)) }); }
+  if (action === "stop") { runs.end(id, "it was stopped"); await endRunModes(runs.read(id).members); return print({ run: id, state: "ended", ...files(runs.directoryOf(id)) }); }
   if (action === "resume") {
     if (runState(runs.read(id)) !== "live") throw new Error(`Run ${id} has ended. See consessus run status ${id}`);
     // A loop that still runs holds the lock; a dead one's lock is taken over.
@@ -127,31 +129,41 @@ export async function handleRun(args, { entry, list, runs = openRuns(), hostKind
   const untilEmpty = args["until-empty"] === true, limits = parseLimits(args.limit);
   // Without a word from the owner a run still stops short of the full plan, where paid extra usage could begin.
   for (const { app } of members) if (["claude", "codex"].includes(app)) limits[app] ??= untilEmpty ? 100 : DEFAULT_LIMIT;
-  const checked = await preflight(chats, { limits, attended: !builds });
-  if (!checked.ready) { process.stdout.write(formatPreflight(checked)); process.exitCode = 1; return; }
-  if (untilEmpty) {
-    const problems = paidProblems(checked.members, (given("paid-off") ?? "").split(",").map(app => app.trim()));
-    if (problems.length) throw new Error(`Not started, because --until-empty must never cost extra:\n- ${problems.join("\n- ")}`);
-  }
-  const folder = path.resolve(given("repo") ?? "."), repo = fs.realpathSync(builds ? await runGit(folder, "rev-parse", "--show-toplevel") : folder);
-  const dirty = builds && await runGit(repo, "status", "--porcelain");
-  let plan;
-  if (earlier) {
-    const made = readPrivateJson(path.join(runs.directoryOf(earlier.id), "state.json"));
-    plan = made?.reason === "the joint plan is ready" ? made.result : undefined;
-    if (!plan) throw new Error(`Run ${earlier.id} has no finished plan`);
-    if (earlier.repo !== repo) throw new Error(`The plan of ${earlier.id} was made for ${earlier.repo}`);
-  }
-  // A goal is a file, or a short text typed on the command line.
-  if (given("goal") && !fs.existsSync(given("goal")) && /^\S*(\/\S*|\.(md|txt))$/.test(given("goal"))) throw new Error(`No file ${given("goal")}. Give the path of a goal file, or the goal itself as a sentence`);
-  const goal = given("goal") === undefined ? earlier.goal : fs.existsSync(given("goal")) ? fs.readFileSync(given("goal"), "utf8") : given("goal");
   const hours = args.hours === undefined ? (untilEmpty ? 24 : builds ? 8 : 2) : Number(args.hours);
-  const run = runs.record({ kind, goal, hours, by, repo, members, limits, maxTasks, ...(builds ? { check: given("check") } : {}), ...(plan ? { plan } : {}),
-    ...(given("lead") ? { lead: `${chats[0].app}:${chats[0].id}` } : {}), ...(args.skills === true ? { skills: true } : {}), ...(args["from-mode"] ? { fromMode: args["from-mode"] } : {}) });
-  if (dirty) console.error("Note: uncommitted changes in your checkout are not part of the run. It starts from the last commit.");
-  const directory = runs.directoryOf(run.id), command = commandName();
-  print({ run: run.id, kind, until: run.until, limits, ...(builds ? { result: run.night, workspace: run.workspace } : {}), pid: launch(run.id, directory, entry), ...files(directory),
-    // A detached process cannot write into a Claude chat whose mode it does not share, but that chat can wait for it.
-    reportBack: by.startsWith("claude:") ? `Run this in the background and show the owner what it prints: ${command} run wait ${run.id}` : by === "local-operator" ? `${command} run wait ${run.id}` : "This chat gets the report as a work order when the run ends",
-    follow: `tail -f '${files(directory).log}'`, stop: `${command} run stop ${run.id}`, resume: `${command} run resume ${run.id}` });
+  const lead = given("lead") ? `${chats[0].app}:${chats[0].id}` : by === "local-operator" ? undefined : by;
+  const matched = await matchBefore({ targets: chats, lead, conversation: "run", hours, scope: "run" });
+  try { await start(); } catch (error) { await endRunModes(members); throw error; }
+
+  async function start() {
+    if (matched?.chats.some(chat => chat.status === "changed")) {
+      const now = (await list()).sessions;
+      for (const [index, chat] of chats.entries()) chats[index] = now.find(row => row.app === chat.app && row.id === chat.id) ?? chat;
+    }
+    const checked = await preflight(chats, { limits, attended: !builds });
+    if (!checked.ready) { process.stdout.write(formatPreflight(checked)); process.exitCode = 1; await endRunModes(members); return; }
+    if (untilEmpty) {
+      const problems = paidProblems(checked.members, (given("paid-off") ?? "").split(",").map(app => app.trim()));
+      if (problems.length) throw new Error(`Not started, because --until-empty must never cost extra:\n- ${problems.join("\n- ")}`);
+    }
+    const folder = path.resolve(given("repo") ?? "."), repo = fs.realpathSync(builds ? await runGit(folder, "rev-parse", "--show-toplevel") : folder);
+    const dirty = builds && await runGit(repo, "status", "--porcelain");
+    let plan;
+    if (earlier) {
+      const made = readPrivateJson(path.join(runs.directoryOf(earlier.id), "state.json"));
+      plan = made?.reason === "the joint plan is ready" ? made.result : undefined;
+      if (!plan) throw new Error(`Run ${earlier.id} has no finished plan`);
+      if (earlier.repo !== repo) throw new Error(`The plan of ${earlier.id} was made for ${earlier.repo}`);
+    }
+    // A goal is a file, or a short text typed on the command line.
+    if (given("goal") && !fs.existsSync(given("goal")) && /^\S*(\/\S*|\.(md|txt))$/.test(given("goal"))) throw new Error(`No file ${given("goal")}. Give the path of a goal file, or the goal itself as a sentence`);
+    const goal = given("goal") === undefined ? earlier.goal : fs.existsSync(given("goal")) ? fs.readFileSync(given("goal"), "utf8") : given("goal");
+    const run = runs.record({ kind, goal, hours, by, repo, members, limits, maxTasks, ...(builds ? { check: given("check") } : {}), ...(plan ? { plan } : {}),
+      ...(given("lead") ? { lead: `${chats[0].app}:${chats[0].id}` } : {}), ...(args.skills === true ? { skills: true } : {}), ...(args["from-mode"] ? { fromMode: args["from-mode"] } : {}) });
+    if (dirty) console.error("Note: uncommitted changes in your checkout are not part of the run. It starts from the last commit.");
+    const directory = runs.directoryOf(run.id), command = commandName();
+    print({ run: run.id, kind, until: run.until, limits, ...(builds ? { result: run.night, workspace: run.workspace } : {}), pid: launch(run.id, directory, entry), ...files(directory),
+      // A detached process cannot write into a Claude chat whose mode it does not share, but that chat can wait for it.
+      reportBack: by.startsWith("claude:") ? `Run this in the background and show the owner what it prints: ${command} run wait ${run.id}` : by === "local-operator" ? `${command} run wait ${run.id}` : "This chat gets the report as a work order when the run ends",
+      follow: `tail -f '${files(directory).log}'`, stop: `${command} run stop ${run.id}`, resume: `${command} run resume ${run.id}` });
+  }
 }

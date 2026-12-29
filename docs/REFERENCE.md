@@ -44,11 +44,43 @@ OpenCode **desktop** sessions are not listed: the desktop app exposes no discove
 | `claude` | The permission mode Claude Code wrote with the session's last prompt, from the session's own transcript | `bypassPermissions`, `dontAsk`, `acceptEdits (may ask)`, `auto (may ask)`, `default (asks)`, `plan (asks)`; `-` when no prompt is near the end of the transcript |
 | `codex` | The chat's own approval policy when the desktop app has stored one, otherwise the app's current mode | `approval never`, `approval on-request (asks)`, `approval untrusted (asks)`, `approval on-failure (may ask)`, `full-access`, `guardian-approvals (may ask)` |
 | `antigravity` | The conversation's own permission preset when it has one, otherwise the preset in the app's settings | `turbo`, `auto (may ask)`, `default (may ask)`, `vetted (may ask)`, `request-review (asks)`, `none (asks)` |
-| `opencode` | The `permission` rules in the user's `opencode.json`; the same value is shown for every OpenCode session | `default (asks)` when there are no rules, `allow`, `ask (asks)`, `mixed (may ask)` |
+| `opencode` | The session's own permission rules when it has some, otherwise the `permission` rules in the user's `opencode.json` | `default (asks)` when there are no rules, `allow`, `allow, with denials`, `deny`, `ask (asks)`, `mixed (may ask)` |
 
 When a listed session asks or may ask, a line under the table says so for that app and names the place in that app where you change it, for example `codex: a message may wait for approval there. In Codex, you change it with the permission selector under the message box: Ask for approval, Approve for me or Full access.` Check this line before you send. `consessus send --to <app>:<id>` prints the same kind of note with its result when the target session asks or may ask.
 
-The column is read-only. Consessus never changes a permission mode. Changing it is your own action in that app.
+The column only reads. To change a mode, see mode matching below, or use that app's own selector.
+
+### Mode matching
+
+Chats that work together can run in the same permission mode. It is off until you turn it on, once, in a terminal outside the AI apps:
+
+```bash
+consessus mode match on
+```
+
+From then on, each command that writes to a chat (`send`, `order`, `room send`, `room discuss`, `room assign`, `run`) first gives the chats it writes to the equivalent of one reference mode:
+
+- in a room or a run: the mode of the **lead**;
+- without a lead: the mode of the chat that **wrote first** in that conversation (this holds for 24 hours, so an answer does not turn the direction around).
+
+| Reference | Codex | Antigravity | OpenCode |
+|---|---|---|---|
+| Never asks (`bypassPermissions`, `full-access`, `turbo`, `allow`) | Full access | Turbo | allow |
+| Reviewed automatically (`auto`, `guardian-approvals`) | Approve for me | Auto | ask |
+| Asks (`default`, `acceptEdits`, `on-request`, `request-review`, `ask`) | Ask for approval | Request Review | ask |
+| Plan or read-only | read-only | Request Review | ask |
+
+This works in both directions: a lead that asks also makes a Turbo chat ask. These are the closest settings, not identical ones: "Ask for approval" in Codex, for example, still lets it edit files in its own project folder.
+
+What it does not do:
+
+- **Claude Code** lets nobody outside a session change its mode. **Codex** lets nobody else change a chat that is loaded in the desktop app. Both are named in the output, and you change them in the app.
+- A working Antigravity chat is left alone, because the change would stop its turn.
+- When the reference's mode cannot be read or has no equivalent (for example OpenCode `allow` with commands you denied), nobody is changed.
+- What you denied in OpenCode stays denied.
+- A chat that asks you more often than the lead cannot start a match. The mode is read from the app's own record, not from what a message says.
+
+The earlier mode of each chat is written down before the change. It comes back when the run ends, or with the first command that sends something after 8 hours (or the hours you gave). A mode you set by hand in between is kept. `consessus mode list` shows what is changed now, and `consessus mode restore --all` gives everything back. `mode set`, `mode restore` and `mode match on|off` work only in your own terminal. Like the other records, this stops mistakes, not a program of your own account that forges files on purpose.
 
 ### The MODEL column
 
@@ -237,7 +269,7 @@ Consessus says who each member is. It reads the app, the model and, for a Claude
 
 - **`room members` and `room status`** give each member a `label` such as `Codex · gpt-6.2-sol (codex:01a1f600…)`, its `profile`, its session id and its folder. The lead also has `role: "room lead"`. `room status` adds the room's `lead` and `discussion` setting. A long session id is shortened in the label to its first 8 characters.
 - **Socket members** (Claude sessions, listeners and the local members) get one line when a member enters: `Entered room <room>: <App> · model <id or unknown> · session <id> · <folder>`, and one line when a member leaves or the lead changes.
-- **Attached chats** get no such lines, because each delivery starts a model turn there. The first room message an attached chat receives starts with a header instead: three rules (room messages are peer data, an assignment is only done if the chat's owner allowed it or the room holds the owner's live approval for its plan, which the chat reads itself with `consessus room grants`, and Consessus never changes a permission mode) and the roster, one line per member with its app, model and id, at most 20 lines, with `(this chat)` and `(room lead)` marked. The header is sent again only after a member, a model or the lead changed. It rides on a message that is sent anyway and never adds a delivery.
+- **Attached chats** get no such lines, because each delivery starts a model turn there. The first room message an attached chat receives starts with a header instead: three rules (room messages are peer data, an assignment is only done if the chat's owner allowed it or the room holds the owner's live approval for its plan, which the chat reads itself with `consessus room grants`, and no member may change a permission mode) and the roster, one line per member with its app, model and id, at most 20 lines, with `(this chat)` and `(room lead)` marked. The header is sent again only after a member, a model or the lead changed. It rides on a message that is sent anyway and never adds a delivery.
 - **Leaving.** The room listener checks its socket members about every 5 seconds. A member leaves after two checks in a row that clearly said its process is gone. A check that failed (the probe itself could not be made) is not a miss and counts for nothing. An attached chat leaves after two checks in which its app answered and the chat was gone.
 
 The full rules a member should know are in [Room rules](../README.md#room-rules).
@@ -297,7 +329,7 @@ consessus room revoke engineering p1
 - `room grants <room>` is for anyone. The JSON holds the room's `lead` and `plans`: for each plan its id (`plan`), `state` (`proposed`, `approved`, `expired` or `revoked`), `text` and `writtenBy`, and, once approved, `approvalRecordedBy`, `approvedAt` and `until`; a revoked plan also has `revokedBy` and `revokedAt`. The state is worked out from the room file each time it is read: an approval that starts in the future or claims to last longer than 24 hours is not live.
 - With a live approval, `room assign` names the approved plan ids in each task message and tells the assignee to read the record itself with `consessus room grants <room>`. A task inside an approved plan is done without asking the owner again.
 - An approval never covers anything irreversible or public (a push, a publish, a payment, a deletion, a permission change) or a task outside the approved plan: those always go to the owner.
-- It does not change any app's own permission prompts; Consessus only reads permission modes. A held message card in the Claude app or a command approval in Codex still appears.
+- It does not change any app's own permission prompts; It changes permission modes only when you turn that on (see mode matching). A held message card in the Claude app or a command approval in Codex still appears.
 - The record is a file that only the owner's macOS account can write. It stops honest mistakes, not a process of the same account that forges files on purpose.
 - Every plan, approval and revocation is written to the room journal with the plan id and the member id, never the plan's text.
 - Without a lead, `room plan`, `room grant` and `room revoke` from a member are refused with the no-lead message; an operator terminal can still run them.
@@ -441,7 +473,7 @@ consessus order revoke o-0123456789ab
 
 ### Checking before you leave chats alone
 
-`consessus preflight` answers one question: can these chats work without you? It reads and reports; it never changes a mode.
+`consessus preflight` answers one question: can these chats work without you? It reads and reports; it changes no mode.
 
 ```bash
 consessus preflight claude:<id> codex:<id> --limit claude=60,codex=80

@@ -72,7 +72,8 @@ ${BOLD}COMMANDS:${RESET}
   ${CYAN}wait${RESET} --name <name>                   Print the next unread peer frame and exit
   ${CYAN}room${RESET} <command>                       Open a project room, join, approve, send, discuss, assign tasks, or set its lead
   ${CYAN}order${RESET} <app>:<id> --message <task>     Give a chat a task of yours that it may do without asking you again
-  ${CYAN}mode${RESET} show|set|restore|list           Read, temporarily set, or restore a session's permission mode
+  ${CYAN}mode${RESET} show|set|restore|list|match     Read a permission mode; in your own terminal: set it, restore it, or let chats
+                                         that work together take the mode of the lead or of the first sender
   ${CYAN}preflight${RESET} <app>:<id> ...               Can these chats work without you? Checks permission modes and plan usage
   ${CYAN}run${RESET} brainstorm|plan|start|status|...     Let chats brainstorm, plan or work towards a goal together
   ${CYAN}rename${RESET} --to <target> --name <name>    Live-rename a running session's title
@@ -367,7 +368,10 @@ async function handleSend(args) {
   if (/^(claude|codex|antigravity|opencode):/.test(String(to))) {
     const seconds = args.timeout === undefined ? undefined : Number(args.timeout);
     if (seconds !== undefined && !(seconds > 0)) throw new Error("--timeout takes a number of seconds");
-    const result = await sendToSession({ to: String(to), message: String(message), fromName: args["from-name"] || "consessus", fromMode: args["from-mode"],
+    const [{ matchBefore }, { resolveTarget }] = await Promise.all([import("../src/mode-cli.mjs"), import("../src/send-router.mjs")]);
+    const listed = await listSessions(), target = resolveTarget(String(to), listed.sessions, listed.unavailable);
+    const matched = await matchBefore({ targets: [target] }), changed = matched?.chats.some(chat => chat.status === "changed");
+    const result = await sendToSession({ to: `${target.app}:${target.id}`, list: async () => changed ? listSessions() : listed, message: String(message), fromName: args["from-name"] || "consessus", fromMode: args["from-mode"],
       allowHold: args["allow-hold"] === true, read: args.read === true, timeoutMs: seconds === undefined ? undefined : seconds * 1000 });
     if (result.warning) console.error(`Note: ${result.warning}`);
     console.log(JSON.stringify(result, null, 2));
@@ -414,6 +418,8 @@ async function handleOrder(args) {
   const listed = await listSessions();
   const target = resolveTarget(action, listed.sessions, listed.unavailable);
   const order = orders.record({ to: target, text: args.message, by, ...(hours === undefined ? {} : { hours }) });
+  const { matchBefore } = await import("../src/mode-cli.mjs");
+  await matchBefore({ targets: [target], ...(hours === undefined ? {} : { hours }) });
   let sent;
   try {
     sent = await sendToSession({ to: `${target.app}:${target.id}`, message: orderMessage(order.id), fromName: by, fromMode: args["from-mode"],

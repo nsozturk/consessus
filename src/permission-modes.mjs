@@ -3,8 +3,8 @@ import os from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
 
-// Reads how each app is set to treat tool approvals. Read-only by design: a permission mode
-// belongs to the person at the keyboard, so Consessus reports it and never changes it.
+// Reads how each app is set to treat tool approvals. This module only reads. Changing a mode is in
+// permission-control.mjs (the owner's own terminal) and mode-match.mjs (after the owner turned matching on).
 // `asks` is "never" | "sometimes" | "always" | "unknown".
 
 const require = createRequire(import.meta.url);
@@ -166,28 +166,28 @@ function opencodeSessionRules(dbPath, session) {
   }
 }
 
-export function opencodeMode({ config = path.join(os.homedir(), ".config", "opencode", "opencode.json"),
+const OPENCODE_CONFIG = path.join(os.homedir(), ".config", "opencode", "opencode.json");
+const readOpencodeConfig = config => { try { return JSON.parse(stripJsonComments(fs.readFileSync(config, "utf8")))?.permission; } catch { return undefined; } };
+
+// The config file's rules in the form a session keeps them: { action, resource, effect }.
+export function opencodeConfigRules(config = OPENCODE_CONFIG) {
+  const rules = readOpencodeConfig(config);
+  if (typeof rules === "string") return [{ action: "*", resource: "*", effect: rules }];
+  return Object.entries(rules && typeof rules === "object" ? rules : {}).flatMap(([action, value]) => typeof value === "string" ? [{ action, resource: "*", effect: value }]
+    : Object.entries(value ?? {}).filter(([, effect]) => typeof effect === "string").map(([resource, effect]) => ({ action, resource, effect })));
+}
+
+export function opencodeMode({ config = OPENCODE_CONFIG,
   db = path.join(os.homedir(), ".local", "share", "opencode", "opencode.db"), session } = {}) {
   const sessionRules = opencodeSessionRules(db, session);
   if (sessionRules) {
-    // Evaluate session_v2.permission rules (last matching wildcard wins for simple allow/ask overrides).
-    const actions = new Set();
-    let wildcardEffect;
-    for (const rule of sessionRules) {
-      if (!rule || typeof rule !== "object" || typeof rule.effect !== "string") continue;
-      actions.add(rule.effect);
-      if (rule.action === "*" && rule.resource === "*") wildcardEffect = rule.effect;
-    }
-    actions.delete("deny");
-    if (actions.size === 1) {
-      return actions.has("allow") ? { mode: "allow", asks: "never" } : { mode: "ask", asks: actions.has("ask") ? "always" : "unknown" };
-    }
-    if (wildcardEffect === "allow" && !actions.has("ask")) return { mode: "allow", asks: "never" };
-    if (wildcardEffect === "ask" && !actions.has("allow")) return { mode: "ask", asks: "always" };
-    return actions.size ? { mode: "mixed", asks: "sometimes" } : { mode: "deny", asks: "never" };
+    // The last matching rule wins, so nothing before the last catch-all counts. Without one, the config file decides the rest.
+    const lastCatchAll = sessionRules.findLastIndex(rule => rule?.action === "*" && rule?.resource === "*");
+    const effects = new Set(sessionRules.slice(Math.max(lastCatchAll, 0)).map(rule => rule?.effect));
+    if (lastCatchAll < 0) effects.add(opencodeMode({ config }).asks === "never" ? "allow" : "ask");
+    return opencodeReading(effects);
   }
-  let rules;
-  try { rules = JSON.parse(stripJsonComments(fs.readFileSync(config, "utf8")))?.permission; } catch {}
+  const rules = readOpencodeConfig(config);
   // With no rule file OpenCode asks before tools run.
   if (rules === undefined) return { mode: "default", asks: "always" };
   const actions = new Set();
@@ -196,9 +196,15 @@ export function opencodeMode({ config = path.join(os.homedir(), ".config", "open
     else if (value && typeof value === "object") Object.values(value).forEach(collect);
   };
   collect(rules);
-  actions.delete("deny");
-  if (actions.size === 1) return actions.has("allow") ? { mode: "allow", asks: "never" } : { mode: "ask", asks: actions.has("ask") ? "always" : "unknown" };
-  return actions.size ? { mode: "mixed", asks: "sometimes" } : UNKNOWN;
+  return opencodeReading(actions);
+}
+
+function opencodeReading(effects) {
+  const denies = effects.delete("deny");
+  if (effects.size > 1) return { mode: "mixed", asks: "sometimes" };
+  // A chat that may do nothing never asks either, but it cannot work: that is not "never".
+  if (effects.has("allow")) return { mode: denies ? "allow, with denials" : "allow", asks: "never" };
+  return effects.has("ask") ? { mode: "ask", asks: "always" } : denies && !effects.size ? { mode: "deny", asks: "unknown" } : UNKNOWN;
 }
 
 const HINTS = {

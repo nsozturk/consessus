@@ -64,7 +64,7 @@ ${LIMITS}`,
     faq: [
       ["Can Google Antigravity talk to Claude Code?", "Yes. An open Antigravity conversation can receive a message from Claude and its answer is read back. The other way round, the Antigravity agent runs the same send command with the id of the Claude session."],
       ["Which OpenCode version is needed?", "Sending with an id from the session list needs the OpenCode CLI service, version 2. The OpenCode desktop app needs a listener started inside the session."],
-      ["Does Consessus change permission settings in these apps?", "No. It reads the permission mode to warn you when a message may wait for approval, and never changes it."],
+      ["Does Consessus change permission settings in these apps?", "Only if you turn it on. By default it reads the permission mode to warn you when a message may wait for approval. With mode matching on, chats that work together take the mode of the lead or of the chat that wrote first."],
     ],
   },
   {

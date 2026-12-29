@@ -44,7 +44,7 @@ test("Antigravity: a conversation's own preset wins over the global one", () => 
 
 test("OpenCode: reads the rule file with comments and reports mixed rules as sometimes", () => {
   const file = rules => write(path.join(dir(), "opencode.json"), `{\n  // a "comment" with // slashes\n  "url": "http://x/y", /* block */\n  "permission": ${rules}\n}`);
-  assert.deepEqual(opencodeMode({ config: file('{ "*": "allow", "bash": { "*": "allow", "rm *": "deny" } }') }), { mode: "allow", asks: "never" });
+  assert.deepEqual(opencodeMode({ config: file('{ "*": "allow", "bash": { "*": "allow", "rm *": "deny" } }') }), { mode: "allow, with denials", asks: "never" });
   assert.deepEqual(opencodeMode({ config: file('{ "*": "ask" }') }), { mode: "ask", asks: "always" });
   assert.deepEqual(opencodeMode({ config: file('{ "*": "allow", "edit": "ask" }') }), { mode: "mixed", asks: "sometimes" });
   assert.deepEqual(opencodeMode({ config: file('"allow"') }), { mode: "allow", asks: "never" });
@@ -141,10 +141,18 @@ test("OpenCode: reads per-session permission rules from opencode.db before openc
     "ses_mixed", JSON.stringify([{ action: "read", resource: "*", effect: "allow" }, { action: "bash", resource: "*", effect: "ask" }])
   );
   db.prepare("INSERT INTO session_v2 (id, permission) VALUES (?, ?)").run("ses_empty", "[]");
+  const add = (id, ...rules) => db.prepare("INSERT INTO session_v2 (id, permission) VALUES (?, ?)").run(id, JSON.stringify(rules));
+  add("ses_one", { action: "bash", resource: "npm test", effect: "allow" });
+  add("ses_deny", { action: "*", resource: "*", effect: "deny" });
+  add("ses_late", { action: "bash", resource: "*", effect: "ask" }, { action: "*", resource: "*", effect: "allow" });
   db.close();
 
   assert.deepEqual(opencodeMode({ config, db: dbPath, session: "ses_allow" }), { mode: "allow", asks: "never" });
   assert.deepEqual(opencodeMode({ config, db: dbPath, session: "ses_mixed" }), { mode: "mixed", asks: "sometimes" });
+  // One allowed command does not make a chat that never asks, and a chat that may do nothing cannot work alone.
+  assert.deepEqual(opencodeMode({ config, db: dbPath, session: "ses_one" }), { mode: "mixed", asks: "sometimes" });
+  assert.deepEqual(opencodeMode({ config, db: dbPath, session: "ses_deny" }), { mode: "deny", asks: "unknown" });
+  assert.deepEqual(opencodeMode({ config, db: dbPath, session: "ses_late" }), { mode: "allow", asks: "never" });
   assert.deepEqual(opencodeMode({ config, db: dbPath, session: "ses_empty" }), { mode: "ask", asks: "always" });
   assert.deepEqual(opencodeMode({ config, db: dbPath }), { mode: "ask", asks: "always" });
 });

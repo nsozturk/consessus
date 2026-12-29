@@ -99,7 +99,7 @@ export async function sendToSession({ to, message, project, fromName = "consessu
   const sent = await transport(row, { message, fromName, fromMode, allowHold, frame, text: formatPeerData(frame) });
   const { readReply, ...outcome } = sent ?? {};
   const result = { app: row.app, id: row.id, path: row.path ?? null, ...outcome };
-  // The mode is only reported. Changing it is the owner's own action in that app.
+  // Here the mode is only reported. Matching, when the owner turned it on, ran before this (see mode-match.mjs).
   if (row.asks === "always" || row.asks === "sometimes") {
     result.warning = `That ${row.app} session is set to ask before running tools (${row.mode}), so its answer may wait for approval there. ${modeHint(row.app)}`;
   }

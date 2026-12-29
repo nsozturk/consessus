@@ -1,14 +1,30 @@
 import { sessionMode } from "./permission-modes.mjs";
-import { listLiveSessions } from "./index.mjs";
-import { readProfile } from "./member-profile.mjs";
-import {
-  openModeOverrides,
-  restoreAllModes,
-  restoreSessionMode,
-  setSessionMode,
-} from "./permission-control.mjs";
+import { openModeOverrides, restoreAllModes, restoreSessionMode, setSessionMode } from "./permission-control.mjs";
+import { openMatching, readChatMode } from "./mode-match.mjs";
+import { orderCaller } from "./orders.mjs";
+import { createRoomIdentity } from "./room-identity.mjs";
+import { hasOwnerTty } from "./room-cli.mjs";
 
 const APPS = new Set(["claude", "codex", "antigravity", "opencode"]);
+
+// Runs before a send. A mode that could not be matched is said, and never stops the message itself.
+export async function matchBefore({ targets, ...options }, { matching = openMatching(), identity = createRoomIdentity(), ownerTerminal = hasOwnerTty, note = text => console.error(text) } = {}) {
+  if (!matching.enabled()) return undefined;
+  let result;
+  try {
+    let caller;
+    try { caller = orderCaller({ hostKind: await identity.callerApp(), ownerTerminal: ownerTerminal() }); } catch {}
+    result = await matching.match({ targets: targets.filter(target => APPS.has(target.app)), caller, ...options });
+  } catch (error) { result = { chats: [], reason: `nothing more was changed: ${error.message}` }; }
+  if (result.reason) note(`Mode matching: ${result.reason}`);
+  for (const { chat, status, mode, reason } of result.chats) if (status !== "same") note(`Mode matching: ${chat} ${status}${status === "changed" ? ` to ${mode}, like ${result.reference}` : `. ${reason}`}`);
+  for (const { app, id, ok, kept, error } of result.returned ?? []) note(`Mode matching: the time of ${app}:${id} is over: ${ok ? kept ? "left as you set it" : "its earlier mode is back" : error}`);
+  return result;
+}
+
+// Gives the chats of a run back what they had before it.
+export const endRunModes = (members, options = {}) => restoreAllModes({ by: "run", ...options,
+  only: entry => entry.scope === "run" && members.some(member => member.app === entry.app && member.id === entry.id) });
 
 function parseTarget(spec) {
   if (typeof spec !== "string") throw new Error("Expected target <app>:<id>");
@@ -29,14 +45,6 @@ function parseHoursArg(value) {
   return num;
 }
 
-function resolveCaller(env = process.env) {
-  if (env.CLAUDE_CODE_SESSION_ID) return `claude:${env.CLAUDE_CODE_SESSION_ID}`;
-  if (env.CODEX_THREAD_ID) return `codex:${env.CODEX_THREAD_ID}`;
-  if (env.ANTIGRAVITY_CONVERSATION_ID) return `antigravity:${env.ANTIGRAVITY_CONVERSATION_ID}`;
-  if (env.OPENCODE_SESSION_ID) return `opencode:${env.OPENCODE_SESSION_ID}`;
-  return "local-operator";
-}
-
 function printOutput(data, { json, text }) {
   process.stdout.write(json ? JSON.stringify(data, null, 2) + "\n" : text + "\n");
 }
@@ -45,11 +53,16 @@ export async function handleModeCommand(args, options = {}) {
   const sub = args._[1];
   const json = args.json === true;
   const force = args.force === true;
-  const by = options.by ?? resolveCaller(options.env);
+  const by = "local-operator";
+  // A chat could otherwise free itself or another chat. The owner's terminal is one that no AI app runs.
+  const ownerOnly = async () => {
+    if (options.owner ?? (hasOwnerTty() && !await createRoomIdentity().isAgentCaller())) return;
+    throw new Error("Only the owner changes a permission mode: run this yourself in a terminal outside the AI apps, for example the Mac's Terminal app");
+  };
 
   if (!sub || sub === "help") {
     printOutput(
-      { usage: "consessus mode show|set|restore|list ..." },
+      { usage: "consessus mode show|set|restore|list|match ..." },
       {
         json,
         text: [
@@ -58,6 +71,8 @@ export async function handleModeCommand(args, options = {}) {
           "  consessus mode set <app>:<id> <mode> [--hours <n>] [--force] [--rules <json>] [--json]",
           "  consessus mode restore (<app>:<id> | --all) [--force] [--json]",
           "  consessus mode list [--json]",
+          "  consessus mode match [on|off]        Chats that work together take the mode of the lead, or of the chat that wrote first",
+          "set, restore and match on|off work only in your own terminal, outside the AI apps.",
         ].join("\n"),
       },
     );
@@ -68,13 +83,7 @@ export async function handleModeCommand(args, options = {}) {
     case "show": {
       const { app, id } = parseTarget(args._[2]);
       let current = sessionMode(app, id);
-      if (app === "claude") {
-        const match = (await listLiveSessions()).find(session => session.sessionId === id);
-        if (match?.cwd) {
-          const profile = await readProfile({ app: "claude", id, path: match.cwd });
-          if (profile?.mode) current = { mode: profile.mode.mode, asks: profile.mode.asks };
-        }
-      }
+      if (app === "claude") current = { mode: await readChatMode({ app, id }) ?? "unknown", asks: "see the session" };
       const override = openModeOverrides({ home: options.home }).get(app, id);
       const payload = {
         app,
@@ -99,6 +108,15 @@ export async function handleModeCommand(args, options = {}) {
       return;
     }
 
+    case "match": {
+      const matching = openMatching({ home: options.home }), wanted = args._[2];
+      if (wanted !== undefined && !["on", "off"].includes(wanted)) throw new Error("Use mode match, mode match on or mode match off");
+      if (wanted) { await ownerOnly(); matching.turn(wanted === "on", by); }
+      const on = matching.enabled();
+      printOutput({ matching: on }, { json, text: `Mode matching is ${on ? "on: chats that work together take the mode of the lead, or of the chat that wrote first" : "off"}${wanted === "off" ? ". What was already changed goes back with: consessus mode restore --all" : ""}` });
+      return;
+    }
+
     case "set": {
       const { app, id } = parseTarget(args._[2]);
       const mode = args._[3];
@@ -112,7 +130,8 @@ export async function handleModeCommand(args, options = {}) {
         throw new Error("Usage: consessus mode set <app>:<id> <mode> [--hours <n>] [--force] [--rules <json>]");
       }
       const hours = parseHoursArg(args.hours);
-      const result = await setSessionMode({ app, id, mode, rules, by, hours, force, ...options });
+      await ownerOnly();
+      const result = await setSessionMode({ app, id, mode, rules, by, hours, force, home: options.home, open: options.open });
       if (!result.supported) {
         printOutput(result, {
           json,
@@ -129,8 +148,9 @@ export async function handleModeCommand(args, options = {}) {
     }
 
     case "restore": {
+      await ownerOnly();
       if (args.all === true) {
-        const results = await restoreAllModes({ by, force, ...options });
+        const results = await restoreAllModes({ by, force, home: options.home, open: options.open });
         const failed = results.filter(entry => !entry.ok);
         const text = results.length
           ? results.map(entry => entry.ok ? `RESTORED ${entry.app}:${entry.id}` : `FAILED   ${entry.app}:${entry.id}  ${entry.error || entry.reason}`).join("\n")
@@ -140,7 +160,7 @@ export async function handleModeCommand(args, options = {}) {
         return;
       }
       const { app, id } = parseTarget(args._[2]);
-      const result = await restoreSessionMode({ app, id, by, force, ...options });
+      const result = await restoreSessionMode({ app, id, by, force, home: options.home, open: options.open });
       if (!result.supported) {
         printOutput(result, {
           json,
@@ -149,11 +169,11 @@ export async function handleModeCommand(args, options = {}) {
         process.exitCode = 1;
         return;
       }
-      printOutput(result, { json, text: `${app}:${id}  restored` });
+      printOutput(result, { json, text: `${app}:${id}  ${result.kept ? "left as it is: you set another mode there since" : "restored"}` });
       return;
     }
 
     default:
-      throw new Error(`Unknown mode subcommand '${sub}'. Use: show, set, restore, list`);
+      throw new Error(`Unknown mode subcommand '${sub}'. Use: show, set, restore, list, match`);
   }
 }

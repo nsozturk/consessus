@@ -13,6 +13,7 @@ import { listSessions } from "./sessions.mjs";
 import { sendToSession } from "./send-router.mjs";
 import { claudeTranscriptMark, readClaudeReply } from "./claude-replies.mjs";
 import { readProfile } from "./member-profile.mjs";
+import { matchBefore } from "./mode-cli.mjs";
 
 export function openOwnerTty() {
   const fail = () => new Error("Room confirmation requires an operator terminal (/dev/tty)");
@@ -162,6 +163,13 @@ export function settingOptions(args) {
   return { discussion, maxMessages: Number(max) };
 }
 
+// The same names room assign takes: a whole id, or the start of exactly one.
+function namedMembers(members, name) {
+  const whole = members.filter(member => member.id === name || member.sessionId === name);
+  const found = whole.length ? whole : members.filter(member => name && [member.id, member.sessionId].some(id => typeof id === "string" && id.startsWith(name)));
+  return found.length === 1 ? found : [];
+}
+
 export async function handleRoomCommand(args) {
   const [, action, name, memberId] = args._;
   const from = { address: args["from-address"], sessionId: args["from-session"] };
@@ -211,6 +219,14 @@ export async function handleRoomCommand(args) {
   const summary = (room, extra = {}) => ({ room: room.room, project: room.project, lead: leadOf(room), discussion: discussionOf(room),
     members: room.members.filter(member => member.state !== "left").map(member => ({ id: member.id, state: member.state })), ...extra });
   const print = data => console.log(JSON.stringify(data, null, 2));
+  // Only the members this command writes to. A room attaches every open chat of the project, and most of them are not asked anything here.
+  const matchModes = async names => {
+    const room = store.readRoom(name);
+    if (!room) return;
+    const members = room.members.filter(member => member.state === "member");
+    const targets = (names ? names.flatMap(asked => namedMembers(members, asked)) : members).map(member => ({ app: member.kind, id: member.sessionId, path: member.cwd }));
+    if (targets.length) await matchBefore({ targets, lead: leadOf(room) ?? undefined, conversation: `room ${name} ${room.project}` });
+  };
   if (action === "join") {
     const invited = await rooms.join(name, { project: args.project, ...from });
     for (let i = 0; i < 20; i++) {
@@ -239,6 +255,7 @@ export async function handleRoomCommand(args) {
     const stop = new AbortController();
     const interrupt = () => { console.error("Stopping the wait. Press Ctrl-C again to quit now."); stop.abort(); };
     const options = assignOptions(args), operator = await operatorTty();
+    await matchModes(options.assignments.map(({ to }) => to.trim()));
     process.once("SIGINT", interrupt);
     try {
       return print(await rooms.assign(name, { ...from, ...options, fromMode, operator, signal: stop.signal,
@@ -253,6 +270,7 @@ export async function handleRoomCommand(args) {
     // A room set to "free" runs a free discussion without --free. Turn mode keeps the usual Ctrl-C.
     let roomIsFree = false;
     try { roomIsFree = options.rounds === undefined && discussionOf(store.readRoom(name)).mode === "free"; } catch {}
+    await matchModes();
     if (options.free || roomIsFree) process.once("SIGINT", interrupt);
     try {
       return print(await rooms.discuss(name, { ...from, ...options, message: args.message, fromMode, signal: stop.signal,
@@ -261,6 +279,7 @@ export async function handleRoomCommand(args) {
   }
   if (action === "send") {
     if (args.all !== undefined && args.all !== true) throw new Error("--all is a flag");
+    await matchModes(args.all === true ? undefined : [args.to]);
     return print(await rooms.send(name, { ...from, to: args.to, all: args.all === true, message: args.message, fromMode }));
   }
 

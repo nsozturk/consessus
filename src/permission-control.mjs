@@ -1,13 +1,14 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { spawn } from "node:child_process";
 import { stateHome } from "./home.mjs";
 import { privateDirectory, readPrivateJson, writePrivateJson } from "./private-json.mjs";
 import { connectAntigravity } from "./antigravity-delivery.mjs";
 import { readOpencodeService } from "./opencode-delivery.mjs";
 import { resolveCodexBinary } from "./codex-rollout.mjs";
-import { antigravityConversationPreset, codexMode, modeHint } from "./permission-modes.mjs";
+import { antigravityConversationPreset, modeHint, opencodeConfigRules } from "./permission-modes.mjs";
 
 const APPS = ["claude", "codex", "antigravity", "opencode"];
 const SAFE_ID = /^[A-Za-z0-9._-]{1,120}$/;
@@ -69,15 +70,7 @@ function opencodeRulesFor(mode, rules) {
   throw new Error(`Unknown OpenCode mode '${mode}'. Use allow, bypass, ask, prompting, deny, or --rules <json>`);
 }
 
-function codexPreviousToSettings(prev) {
-  if (!prev || typeof prev !== "object") return CODEX_SETTINGS.ask;
-  if (typeof prev.mode === "string" && Object.hasOwn(CODEX_SETTINGS, prev.mode)) return CODEX_SETTINGS[prev.mode];
-  if (prev.mode === "approval never") return CODEX_SETTINGS["full-access"];
-  if (prev.mode === "approval on-request" || prev.mode === "approval untrusted") return CODEX_SETTINGS.ask;
-  return CODEX_SETTINGS.ask;
-}
-
-// Owner-only override journal so every temporary change can be inspected and safely rolled back.
+// Owner-only journal: what each changed chat had before, written before the change is made, so it can always go back.
 export function openModeOverrides({ home = stateHome(), clock = Date.now } = {}) {
   const directory = path.join(home, "mode-overrides");
   const fileOf = (app, id) => {
@@ -88,7 +81,9 @@ export function openModeOverrides({ home = stateHome(), clock = Date.now } = {})
     directory,
     get(app, id) {
       const entry = readPrivateJson(fileOf(app, id));
-      return entry && typeof entry === "object" ? entry : undefined;
+      // A damaged record must not be read as "never changed": the way back would be lost without a word.
+      if (entry === null) throw new Error(`The permission record of ${app}:${id} is damaged. Check that chat's mode in the app`);
+      return entry;
     },
     list({ activeOnly = true } = {}) {
       let names;
@@ -103,353 +98,183 @@ export function openModeOverrides({ home = stateHome(), clock = Date.now } = {})
       privateDirectory(home, directory);
       return writePrivateJson(fileOf(record.app, record.id), record);
     },
-    markRestored(app, id, by = "local-operator") {
-      const current = readPrivateJson(fileOf(app, id));
-      if (!current || typeof current !== "object") return undefined;
-      privateDirectory(home, directory);
-      return writePrivateJson(fileOf(app, id), {
-        ...current,
-        restored: { by, ts: new Date(clock()).toISOString() },
-      });
+    markRestored(app, id, by, how) {
+      return this.save({ ...this.get(app, id), restored: { by, how, ts: new Date(clock()).toISOString() } });
     },
   };
 }
 
-// --- Antigravity adapter ---
-export async function setAntigravityMode({
-  id, mode, by = "local-operator", hours = 8, force = false, home,
-  antigravityHome = path.join(os.homedir(), ".gemini", "antigravity"),
-  connect = connectAntigravity, clock = Date.now,
-} = {}) {
-  assertTarget("antigravity", id);
-  validateHours(hours);
-  const presetToken = ANTIGRAVITY_PRESETS[mode];
-  if (!presetToken) {
-    throw new Error(`Unknown Antigravity mode '${mode}'. Use: ${Object.keys(ANTIGRAVITY_PRESETS).join(", ")}`);
-  }
+export class ChatBusy extends Error {}
+
+// Each app opens one chat as { read, write, close? }. `read` gives exactly what `write` takes back.
+async function openAntigravity({ id, force, antigravityHome = path.join(os.homedir(), ".gemini", "antigravity"), connect = connectAntigravity }) {
   const { listed, call } = await connect({ home: antigravityHome });
-  if (!Object.hasOwn(listed, id)) {
-    throw new Error(`Conversation '${id}' was not found on the running Antigravity language server`);
-  }
+  if (!Object.hasOwn(listed, id)) throw new Error(`Conversation '${id}' was not found on the running Antigravity language server`);
   if (listed[id]?.status === RUNNING && !force) {
-    throw new Error(`Conversation '${id}' is currently running. UpdateConversationAnnotations stops active turns (StopLoadedTree). Wait until idle or pass --force.`);
-  }
-  const store = openModeOverrides({ home, clock });
-  const existing = store.get("antigravity", id);
-  const previousToken = existing && !existing.restored
-    ? existing.previous?.presetToken ?? null
-    : antigravityConversationPreset({ home: antigravityHome, conversation: id });
-  await call("UpdateConversationAnnotations", {
-    cascadeId: id,
-    annotations: { permissionPreset: presetToken },
-    mergeAnnotations: true,
-  });
-  const at = clock();
-  const record = store.save({
-    app: "antigravity",
-    id,
-    previous: { presetToken: previousToken },
-    applied: { mode, presetToken },
-    by,
-    ts: new Date(at).toISOString(),
-    until: new Date(at + hours * 3600_000).toISOString(),
-  });
-  return { supported: true, ok: true, app: "antigravity", id, applied: record.applied, previous: record.previous, until: record.until };
-}
-
-export async function restoreAntigravityMode({
-  id, by = "local-operator", force = false, home,
-  antigravityHome = path.join(os.homedir(), ".gemini", "antigravity"),
-  connect = connectAntigravity, clock = Date.now,
-} = {}) {
-  assertTarget("antigravity", id);
-  const store = openModeOverrides({ home, clock });
-  const record = store.get("antigravity", id);
-  if (!record || record.restored) {
-    throw new Error(`No active permission override recorded for antigravity:${id}`);
-  }
-  const { listed, call } = await connect({ home: antigravityHome });
-  if (!Object.hasOwn(listed, id)) {
-    throw new Error(`Conversation '${id}' was not found on the running Antigravity language server`);
-  }
-  if (listed[id]?.status === RUNNING && !force) {
-    throw new Error(`Conversation '${id}' is currently running. UpdateConversationAnnotations stops active turns (StopLoadedTree). Wait until idle or pass --force.`);
-  }
-  const restoreToken = record.previous?.presetToken ?? "AGENT_PERMISSION_PRESET_UNSPECIFIED";
-  await call("UpdateConversationAnnotations", {
-    cascadeId: id,
-    annotations: { permissionPreset: restoreToken },
-    mergeAnnotations: true,
-  });
-  store.markRestored("antigravity", id, by);
-  return { supported: true, ok: true, app: "antigravity", id, restoredTo: { presetToken: restoreToken } };
-}
-
-// --- OpenCode adapter ---
-async function resolveOpencodeEndpoint({ server, headers, registration, request = fetch } = {}) {
-  if (server) return { origin: server.replace(/\/$/, ""), headers: headers ?? {}, request };
-  const service = readOpencodeService({ registration });
-  return { origin: service.origin.replace(/\/$/, ""), headers: headers ?? service.headers, request };
-}
-
-export async function setOpencodeMode({
-  id, mode, rules, by = "local-operator", hours = 8, home,
-  server, headers, registration, request = fetch, clock = Date.now,
-} = {}) {
-  assertTarget("opencode", id);
-  validateHours(hours);
-  const permissions = opencodeRulesFor(mode, rules);
-  const endpoint = await resolveOpencodeEndpoint({ server, headers, registration, request });
-  const getRes = await endpoint.request(`${endpoint.origin}/api/session/${encodeURIComponent(id)}`, {
-    headers: endpoint.headers,
-    signal: AbortSignal.timeout(8000),
-  });
-  if (!getRes.ok) throw new Error(`OpenCode GET /api/session/${id} failed: HTTP ${getRes.status}`);
-  const currentBody = await getRes.json();
-  const currentPermissions = Array.isArray(currentBody?.data?.permissions) ? currentBody.data.permissions : [];
-  const store = openModeOverrides({ home, clock });
-  const existing = store.get("opencode", id);
-  const previousPermissions = existing && !existing.restored
-    ? existing.previous?.permissions ?? []
-    : currentPermissions;
-
-  const patchRes = await endpoint.request(`${endpoint.origin}/api/session/${encodeURIComponent(id)}`, {
-    method: "PATCH",
-    headers: { ...endpoint.headers, "content-type": "application/json" },
-    body: JSON.stringify({ permissions }),
-    signal: AbortSignal.timeout(8000),
-  });
-  if (!patchRes.ok) throw new Error(`OpenCode PATCH /api/session/${id} failed: HTTP ${patchRes.status}`);
-
-  const at = clock();
-  const record = store.save({
-    app: "opencode",
-    id,
-    previous: { permissions: previousPermissions },
-    applied: { mode: mode ?? "custom", permissions },
-    by,
-    ts: new Date(at).toISOString(),
-    until: new Date(at + hours * 3600_000).toISOString(),
-  });
-  return { supported: true, ok: true, app: "opencode", id, applied: record.applied, previous: record.previous, until: record.until };
-}
-
-export async function restoreOpencodeMode({
-  id, by = "local-operator", home,
-  server, headers, registration, request = fetch, clock = Date.now,
-} = {}) {
-  assertTarget("opencode", id);
-  const store = openModeOverrides({ home, clock });
-  const record = store.get("opencode", id);
-  if (!record || record.restored) {
-    throw new Error(`No active permission override recorded for opencode:${id}`);
-  }
-  const endpoint = await resolveOpencodeEndpoint({ server, headers, registration, request });
-  const permissions = Array.isArray(record.previous?.permissions) ? record.previous.permissions : [];
-  const patchRes = await endpoint.request(`${endpoint.origin}/api/session/${encodeURIComponent(id)}`, {
-    method: "PATCH",
-    headers: { ...endpoint.headers, "content-type": "application/json" },
-    body: JSON.stringify({ permissions }),
-    signal: AbortSignal.timeout(8000),
-  });
-  if (!patchRes.ok) throw new Error(`OpenCode PATCH /api/session/${id} failed: HTTP ${patchRes.status}`);
-  store.markRestored("opencode", id, by);
-  return { supported: true, ok: true, app: "opencode", id, restoredTo: { permissions } };
-}
-
-// --- Codex adapter ---
-export async function codexAppServerUpdate({
-  threadId, settings, codexBin, timeoutMs = 15_000, spawnImpl = spawn,
-} = {}) {
-  const binary = codexBin ?? resolveCodexBinary();
-  return new Promise((resolve, reject) => {
-    const child = spawnImpl(binary, ["app-server"], {
-      stdio: ["pipe", "pipe", "pipe"],
-      shell: false,
-    });
-    let nextId = 1;
-    let buffer = "";
-    let stderr = "";
-    let settled = false;
-    const pending = new Map();
-
-    const finish = (err, value) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      for (const entry of pending.values()) entry.reject(err ?? new Error("codex app-server closed"));
-      pending.clear();
-      try { child.stdin.end(); } catch {}
-      try { child.kill("SIGTERM"); } catch {}
-      if (err) reject(err); else resolve(value);
-    };
-
-    const timer = setTimeout(() => finish(new Error("codex app-server timed out")), timeoutMs);
-
-    const callRpc = (method, params) => {
-      const id = nextId++;
-      return new Promise((res, rej) => {
-        pending.set(id, { resolve: res, reject: rej });
-        try {
-          child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n");
-        } catch (err) {
-          pending.delete(id);
-          rej(err);
-        }
-      });
-    };
-
-    child.stdout?.on("data", chunk => {
-      buffer += chunk.toString("utf8");
-      let nl;
-      while ((nl = buffer.indexOf("\n")) !== -1) {
-        const line = buffer.slice(0, nl).trim();
-        buffer = buffer.slice(nl + 1);
-        if (!line || line[0] !== "{") continue;
-        let msg;
-        try { msg = JSON.parse(line); } catch { continue; }
-        if (msg.id !== undefined && pending.has(msg.id)) {
-          const entry = pending.get(msg.id);
-          pending.delete(msg.id);
-          if (msg.error) entry.reject(new Error(`codex app-server ${msg.error.message || JSON.stringify(msg.error)}`));
-          else entry.resolve(msg.result);
-        }
-      }
-    });
-    child.stderr?.on("data", chunk => { if (stderr.length < 4096) stderr += chunk.toString("utf8"); });
-    child.on("error", err => finish(err));
-    child.on("close", code => {
-      if (!settled) finish(new Error(`codex app-server exited early (code ${code})${stderr ? `: ${stderr.trim()}` : ""}`));
-    });
-
-    (async () => {
-      await callRpc("initialize", {
-        clientInfo: { name: "consessus", version: "1.1.0" },
-        capabilities: { experimentalApi: true },
-      });
-      await callRpc("thread/resume", { threadId });
-      const result = await callRpc("thread/settings/update", { threadId, ...settings });
-      finish(null, result);
-    })().catch(err => finish(err));
-  });
-}
-
-export async function setCodexMode({
-  id, mode, by = "local-operator", hours = 8, home,
-  codexHome = process.env.CODEX_HOME || path.join(os.homedir(), ".codex"),
-  rpc, codexBin, timeoutMs, spawnImpl, clock = Date.now,
-} = {}) {
-  assertTarget("codex", id);
-  validateHours(hours);
-  const settings = CODEX_SETTINGS[mode];
-  if (!settings) {
-    throw new Error(`Unknown Codex mode '${mode}'. Use: ${Object.keys(CODEX_SETTINGS).join(", ")}`);
-  }
-  const store = openModeOverrides({ home, clock });
-  const existing = store.get("codex", id);
-  const current = codexMode({ home: codexHome, thread: id });
-  const previous = existing && !existing.restored
-    ? existing.previous
-    : { ...current, settings: codexPreviousToSettings(current) };
-
-  if (typeof rpc === "function") {
-    await rpc("thread/settings/update", { threadId: id, ...settings });
-  } else {
-    await codexAppServerUpdate({ threadId: id, settings, codexBin, timeoutMs, spawnImpl });
-  }
-
-  const at = clock();
-  const record = store.save({
-    app: "codex",
-    id,
-    previous,
-    applied: { mode, settings },
-    by,
-    ts: new Date(at).toISOString(),
-    until: new Date(at + hours * 3600_000).toISOString(),
-  });
-  return { supported: true, ok: true, app: "codex", id, applied: record.applied, previous: record.previous, until: record.until };
-}
-
-export async function restoreCodexMode({
-  id, by = "local-operator", home,
-  rpc, codexBin, timeoutMs, spawnImpl, clock = Date.now,
-} = {}) {
-  assertTarget("codex", id);
-  const store = openModeOverrides({ home, clock });
-  const record = store.get("codex", id);
-  if (!record || record.restored) {
-    throw new Error(`No active permission override recorded for codex:${id}`);
-  }
-  const settings = record.previous?.settings ?? codexPreviousToSettings(record.previous);
-  if (typeof rpc === "function") {
-    await rpc("thread/settings/update", { threadId: id, ...settings });
-  } else {
-    await codexAppServerUpdate({ threadId: id, settings, codexBin, timeoutMs, spawnImpl });
-  }
-  store.markRestored("codex", id, by);
-  return { supported: true, ok: true, app: "codex", id, restoredTo: { settings } };
-}
-
-// --- Claude Code adapter ---
-export function setClaudeMode({ id, mode } = {}) {
-  assertTarget("claude", id);
-  const canonical = CLAUDE_ALIASES[mode] ?? mode;
-  if (!CLAUDE_MODES.has(canonical)) {
-    throw new Error(`Unknown Claude Code mode '${mode}'. Use: ${[...CLAUDE_MODES, ...Object.keys(CLAUDE_ALIASES)].join(", ")}`);
+    throw new ChatBusy(`Conversation '${id}' is working, and changing its mode now would stop that turn. Wait until it is idle, or stop the turn with --force.`);
   }
   return {
-    supported: false,
-    ok: false,
-    app: "claude",
-    id,
-    requestedMode: canonical,
-    reason: "Claude Code rejects host-originated set_permission_mode over UDS; an already-running session cannot have its mode changed externally.",
-    hint: modeHint("claude"),
-    launchArgs: ["--permission-mode", canonical],
+    read: () => antigravityConversationPreset({ home: antigravityHome, conversation: id }) ?? ANTIGRAVITY_PRESETS.inherit,
+    write: permissionPreset => call("UpdateConversationAnnotations", { cascadeId: id, annotations: { permissionPreset }, mergeAnnotations: true }),
   };
 }
 
-export function restoreClaudeMode({ id } = {}) {
-  assertTarget("claude", id);
+async function openOpencode({ id, server, headers, registration, request = fetch }) {
+  const service = server ? { origin: server, headers: headers ?? {} } : readOpencodeService({ registration });
+  const url = `${service.origin.replace(/\/$/, "")}/api/session/${encodeURIComponent(id)}`;
+  const ask = async (method, body) => {
+    const response = await request(url, { method, signal: AbortSignal.timeout(8000),
+      headers: { ...(headers ?? service.headers), ...(body ? { "content-type": "application/json" } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
+    if (!response.ok) throw new Error(`OpenCode ${method} /api/session/${id} failed: HTTP ${response.status}`);
+    return response;
+  };
   return {
-    supported: false,
-    ok: false,
-    app: "claude",
-    id,
-    reason: "Claude Code rejects host-originated set_permission_mode over UDS; restore must be done inside that Claude session.",
-    hint: modeHint("claude"),
+    async read() {
+      const session = (await (await ask("GET")).json())?.data;
+      if (!session || typeof session !== "object" || !(session.permissions === undefined || Array.isArray(session.permissions))) throw new Error("OpenCode did not say which permission rules this session has");
+      return session.permissions ?? [];
+    },
+    write: permissions => ask("PATCH", { permissions }),
   };
 }
 
-// --- Unified entrypoints ---
-export async function setSessionMode({ app, id, mode, rules, ...options } = {}) {
-  assertTarget(app, id);
-  if (app === "antigravity") return setAntigravityMode({ id, mode, ...options });
-  if (app === "opencode") return setOpencodeMode({ id, mode, rules, ...options });
-  if (app === "codex") return setCodexMode({ id, mode, ...options });
-  return setClaudeMode({ id, mode });
-}
+// Codex names one reviewer in two ways.
+const reviewer = name => name === "auto_review" ? "guardian_subagent" : name;
 
-export async function restoreSessionMode({ app, id, ...options } = {}) {
-  assertTarget(app, id);
-  if (app === "antigravity") return restoreAntigravityMode({ id, ...options });
-  if (app === "opencode") return restoreOpencodeMode({ id, ...options });
-  if (app === "codex") return restoreCodexMode({ id, ...options });
-  return restoreClaudeMode({ id });
-}
-
-export async function restoreAllModes({ by = "local-operator", force = false, home, ...options } = {}) {
-  const store = openModeOverrides({ home, clock: options.clock });
-  const active = store.list({ activeOnly: true });
-  const results = [];
-  for (const entry of active) {
-    try {
-      const result = await restoreSessionMode({ app: entry.app, id: entry.id, by, force, home, ...options });
-      results.push(result);
-    } catch (error) {
-      results.push({ ok: false, app: entry.app, id: entry.id, error: error.message });
+// Codex itself refuses a second writer while a chat is loaded in the desktop app. That lock protects the chat's
+// file, so it is respected: such a chat is changed only in the app.
+async function openCodex({ id, codexBin, timeoutMs = 15_000, spawnImpl = spawn }) {
+  const child = spawnImpl(codexBin ?? resolveCodexBinary(), ["app-server"], { stdio: ["pipe", "pipe", "ignore"], shell: false });
+  const pending = new Map();
+  let buffer = "", nextId = 1, failure;
+  const fail = error => {
+    failure ??= error;
+    for (const { reject } of pending.values()) reject(failure);
+    pending.clear();
+  };
+  // Codex frees the chat only when this process is gone, so the next reader has to wait for that.
+  const gone = new Promise(resolve => { child.on("close", resolve); child.on("error", resolve); });
+  const close = async () => {
+    fail(new Error("codex app-server closed"));
+    clearTimeout(timer);
+    try { child.stdin.end(); child.kill("SIGTERM"); } catch {}
+    let late;
+    await Promise.race([gone, new Promise(resolve => { late = setTimeout(resolve, 3000); })]);
+    clearTimeout(late);
+  };
+  const timer = setTimeout(() => { fail(new Error("codex app-server timed out")); void close(); }, timeoutMs);
+  child.on("error", fail);
+  child.stdin.on("error", fail);
+  child.on("close", code => fail(new Error(`codex app-server ended early (code ${code})`)));
+  child.stdout.setEncoding("utf8");
+  child.stdout.on("data", chunk => {
+    buffer += chunk;
+    for (let end; (end = buffer.indexOf("\n")) !== -1; buffer = buffer.slice(end + 1)) {
+      let message;
+      try { message = JSON.parse(buffer.slice(0, end)); } catch { continue; }
+      const call = pending.get(message?.id);
+      if (!call) continue;
+      pending.delete(message.id);
+      if (message.error) call.reject(new Error(`codex: ${message.error.message ?? "refused"}`)); else call.resolve(message.result);
     }
+  });
+  const call = (method, params) => new Promise((resolve, reject) => {
+    if (failure) return reject(failure);
+    pending.set(nextId, { resolve, reject });
+    child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: nextId++, method, params }) + "\n");
+  });
+  const resume = () => call("thread/resume", { threadId: id, excludeTurns: true });
+  let opened;
+  try {
+    await call("initialize", { clientInfo: { name: "consessus", version: "1" }, capabilities: { experimentalApi: true } });
+    opened = await resume();
+  } catch (error) {
+    await close();
+    if (/active writer/.test(error.message)) throw new ChatBusy(`Codex has this chat open, so only you can change its mode there. ${modeHint("codex")}`);
+    throw error;
+  }
+  return {
+    read() {
+      const { approvalPolicy, approvalsReviewer, sandbox, activePermissionProfile } = opened ?? {};
+      if (!approvalPolicy || !(activePermissionProfile?.id || sandbox?.type)) throw new Error("Codex did not say which permissions this chat has");
+      // A named profile and a sandbox policy exclude each other in the update call.
+      return { ...(activePermissionProfile?.id ? { permissions: activePermissionProfile.id } : { sandboxPolicy: sandbox }), approvalPolicy, approvalsReviewer: reviewer(approvalsReviewer) ?? "user" };
+    },
+    write: settings => call("thread/settings/update", { threadId: id, ...settings }),
+    close,
+  };
+}
+
+const denials = (current, config) => {
+  const found = [...opencodeConfigRules(config), ...current].filter(rule => rule.effect === "deny" && !(rule.action === "*" && rule.resource === "*"));
+  return [...new Map(found.map(rule => [`${rule.action} ${rule.resource}`, rule])).values()];
+};
+
+const OPENERS = { antigravity: openAntigravity, opencode: openOpencode, codex: openCodex };
+
+function valueFor(app, mode, rules) {
+  if (app === "opencode") return opencodeRulesFor(mode, rules);
+  const table = app === "codex" ? CODEX_SETTINGS : ANTIGRAVITY_PRESETS;
+  if (!Object.hasOwn(table, mode ?? "")) throw new Error(`Unknown ${app} mode '${mode}'. Use: ${Object.keys(table).join(", ")}`);
+  return table[mode];
+}
+
+const claudeRefusal = (id, mode) => ({ supported: false, ok: false, app: "claude", id, ...(mode ? { requestedMode: mode, launchArgs: ["--permission-mode", mode] } : {}),
+  reason: "Claude Code lets nobody outside a session change its permission mode.", hint: modeHint("claude") });
+
+export async function setSessionMode({ app, id, mode, rules, by = "local-operator", hours = 8, force = false, reference, scope, home, clock = Date.now, open, ...options } = {}) {
+  assertTarget(app, id);
+  if (app === "claude") {
+    const canonical = CLAUDE_ALIASES[mode] ?? mode;
+    if (!CLAUDE_MODES.has(canonical)) throw new Error(`Unknown Claude Code mode '${mode}'. Use: ${[...CLAUDE_MODES, ...Object.keys(CLAUDE_ALIASES)].join(", ")}`);
+    return claudeRefusal(id, canonical);
+  }
+  validateHours(hours);
+  const wanted = valueFor(app, mode, rules), store = openModeOverrides({ home, clock }), earlier = store.get(app, id);
+  const chat = await (open ?? OPENERS[app])({ id, force, ...options });
+  try {
+    const current = await chat.read();
+    // What the owner forbade in OpenCode stays forbidden: a later rule wins there, so the denials come last.
+    const value = app === "opencode" && rules === undefined && mode !== "deny" ? [...wanted, ...denials(current, options.config)] : wanted;
+    // A second change keeps the first way back, unless the owner has set another mode by hand since.
+    const ours = earlier && !earlier.restored && [earlier.applied.value, earlier.previous].some(known => isDeepStrictEqual(known, current));
+    const at = clock();
+    const record = store.save({ app, id, previous: ours ? earlier.previous : current, applied: { mode: mode ?? "custom", value }, by, ...(reference ? { reference } : {}), ...(scope ? { scope } : {}),
+      state: "pending", ts: new Date(at).toISOString(), until: new Date(at + hours * 3600_000).toISOString() });
+    await chat.write(value);
+    store.save({ ...record, state: "applied" });
+    return { supported: true, ok: true, app, id, applied: record.applied, previous: record.previous, until: record.until };
+  } finally { await chat.close?.(); }
+}
+
+export async function restoreSessionMode({ app, id, by = "local-operator", force = false, home, clock = Date.now, open, ...options } = {}) {
+  assertTarget(app, id);
+  if (app === "claude") return claudeRefusal(id);
+  const store = openModeOverrides({ home, clock }), record = store.get(app, id);
+  if (!record || record.restored) throw new Error(`No active permission change is recorded for ${app}:${id}`);
+  const chat = await (open ?? OPENERS[app])({ id, force, ...options });
+  try {
+    const current = await chat.read();
+    if (![record.applied.value, record.previous].some(known => isDeepStrictEqual(known, current))) {
+      store.markRestored(app, id, by, "left as the owner set it");
+      return { supported: true, ok: true, app, id, kept: true };
+    }
+    await chat.write(record.previous);
+    store.markRestored(app, id, by, "restored");
+    return { supported: true, ok: true, app, id, restoredTo: record.previous };
+  } finally { await chat.close?.(); }
+}
+
+// `only` picks the records: all of them, those whose time is over, or those of one run.
+export async function restoreAllModes({ only = () => true, home, clock = Date.now, ...options } = {}) {
+  const results = [];
+  for (const entry of openModeOverrides({ home, clock }).list().filter(only)) {
+    try { results.push(await restoreSessionMode({ app: entry.app, id: entry.id, home, clock, ...options })); }
+    catch (error) { results.push({ ok: false, app: entry.app, id: entry.id, error: error.message }); }
   }
   return results;
 }
+
+// There is no timer: the next Consessus command that sends something gives back what is over its time.
+export const restoreExpired = ({ clock = Date.now, ...options } = {}) =>
+  restoreAllModes({ ...options, clock, by: "expiry", only: entry => !(clock() < Date.parse(entry.until)) });
