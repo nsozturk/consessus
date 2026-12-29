@@ -21,6 +21,7 @@
     "docs/*.md",
     "examples",
     "llms.txt",
+    "skills",
     "src",
     "types"
   ],

@@ -53,7 +53,8 @@ Version 1 was tested on one Mac on 2026-11-19. Live: Claude Code ↔ Claude Code
 
 ## Documentation
 
-- [README](https://github.com/nsozturk/consessus/blob/main/README.md): install, quick start per app, permission modes, FAQ, alternatives, CLI reference, Codex relay, SDK, troubleshooting, security
+- [README](https://github.com/nsozturk/consessus/blob/main/README.md): install, quick start per app, room rules, FAQ, alternatives
+- [Reference](https://github.com/nsozturk/consessus/blob/main/docs/REFERENCE.md): every command and flag, rooms, runs, work orders, Codex relay, SDK, troubleshooting, security
 - [Website](https://nsozturk.github.io/consessus/): the landing page
 - [Documentation](https://nsozturk.github.io/consessus/docs/): install, session list, sending, project rooms, per-app notes, compatibility and FAQ on one page
 - [Connect Claude Code and Codex](https://nsozturk.github.io/consessus/connect-claude-code-and-codex.html): guide

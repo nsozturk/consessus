@@ -104,4 +104,4 @@ The receiver must treat quoted peer content as data under the owner's existing t
 
 `target` needs a registered source `sessionId` and `messagingSocketPath`; `threadId` must be an explicit UUID. A supplied `codexBin` is executed directly with an argument array, without a shell. `receive(frame, rawLine)` stores a non-auth frame and schedules pending work; `flush()` explicitly drains eligible work. `close()` releases ownership and is idempotent. If it happens during handoff, the next start quarantines the interrupted row as `uncertain`.
 
-See the [README](../README.md#sdk) and [type declarations](../types/index.d.ts). Tests use fake queues and framed local desktop fixtures; real account messaging is an explicit integration check, not part of `npm test`.
+See the [SDK reference](REFERENCE.md#sdk) and [type declarations](../types/index.d.ts). Tests use fake queues and framed local desktop fixtures; real account messaging is an explicit integration check, not part of `npm test`.

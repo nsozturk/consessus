@@ -12,6 +12,8 @@
 - **A send to a Claude session compares the two permission modes first.** When they differ, the Claude app would hold the message, so nothing is sent and the error says what the owner can change in which app. `--allow-hold` sends it anyway, for the owner to approve there. Consessus still never changes a mode and never rewrites a declared one.
 - An Antigravity chat no longer needs `--from-mode`: its own preset is read, and a declaration that contradicts it is refused.
 - `consessus sessions`, run from an Antigravity chat, says how many Claude sessions match that chat's mode.
+- **An installable skill** for coding agents: `npx skills add nsozturk/consessus`.
+- **The full reference is now `docs/REFERENCE.md`**, so the README fits on the npm page, which cut it at 64 KB before.
 - **Guides on the website** for the questions people search: connecting Claude Code and Codex, Antigravity and OpenCode, brainstorming with several agents, and a comparison with similar tools.
 
 ### Fixed

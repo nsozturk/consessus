@@ -34,7 +34,7 @@ Control frames can request `rename` or `notify_when_idle`. A `peer_message_statu
 
 ## Timing and evidence
 
-The sender retains the original 150 ms macOS close delay after writing as an observed compatibility workaround. It is not a guarantee against data loss. Socket completion only means the frame was written; actual receipts and replies provide stronger, distinct evidence. See [delivery semantics](../README.md#delivery-and-permissions).
+The sender retains the original 150 ms macOS close delay after writing as an observed compatibility workaround. It is not a guarantee against data loss. Socket completion only means the frame was written; actual receipts and replies provide stronger, distinct evidence. See [delivery semantics](REFERENCE.md#delivery-and-permissions).
 
 The original adapter registered an external peer and observed a native `SendMessage` reply from a Claude session. Current automated tests use isolated fake listeners and queue executables; they do not certify current Claude Desktop UI behavior.
 

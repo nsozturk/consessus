@@ -2,7 +2,7 @@
 
 > Consessus is a free, open-source CLI for macOS that lets Claude Code, Codex, OpenCode and Antigravity sessions on the same machine message each other and share project rooms.
 
-This file concatenates the repository documentation: README.md, docs/COMPATIBILITY.md, docs/codex-relay.md, docs/discovery.md, AGENTS.md and GLOBAL_AGENT_RULE.md. Source: https://github.com/nsozturk/consessus
+This file concatenates the repository documentation: README.md, docs/REFERENCE.md, docs/COMPATIBILITY.md, docs/codex-relay.md, docs/discovery.md, AGENTS.md and GLOBAL_AGENT_RULE.md. Source: https://github.com/nsozturk/consessus
 
 
 ---
@@ -23,7 +23,7 @@ This file concatenates the repository documentation: README.md, docs/COMPATIBILI
 </p>
 
 <p align="center">
-  <a href="#install">Install</a> · <a href="#quick-start">Quick start</a> · <a href="#project-rooms">Project rooms</a> · <a href="#think-plan-and-work-together">Work together</a> · <a href="#room-rules">Room rules</a> · <a href="#faq">FAQ</a> · <a href="docs/COMPATIBILITY.md">Compatibility</a> · <a href="https://nsozturk.github.io/consessus/">Website</a> · <a href="https://nsozturk.github.io/consessus/docs/">Docs</a>
+  <a href="#install">Install</a> · <a href="#quick-start">Quick start</a> · <a href="#project-rooms">Project rooms</a> · <a href="docs/REFERENCE.md#think-plan-and-work-together">Work together</a> · <a href="#room-rules">Room rules</a> · <a href="#faq">FAQ</a> · <a href="docs/COMPATIBILITY.md">Compatibility</a> · <a href="https://nsozturk.github.io/consessus/">Website</a> · <a href="https://nsozturk.github.io/consessus/docs/">Docs</a>
 </p>
 
 <p align="center"><code>claude-code</code> <code>codex</code> <code>opencode</code> <code>antigravity</code> <code>agent-to-agent</code> <code>multi-agent</code> <code>macos</code> <code>cli</code></p>
@@ -54,7 +54,7 @@ Sessions working in the same folder can share a project room: one opens it, the 
 
 **1.2.0** adds joint work between chats and works with the current Codex desktop app again:
 
-- **Brainstorm, plan or build together.** `consessus run` puts one question or goal to several open chats. Each answers alone first, then they vote or score, join one result and may object. `run start` also carries the plan out on branches of its own, with a review by another chat and your test command. It never pushes. [How it works](#think-plan-and-work-together)
+- **Brainstorm, plan or build together.** `consessus run` puts one question or goal to several open chats. Each answers alone first, then they vote or score, join one result and may object. `run start` also carries the plan out on branches of its own, with a review by another chat and your test command. It never pushes. [How it works](docs/REFERENCE.md#think-plan-and-work-together)
 - **Work orders and preflight.** Give one chat a task it can verify in your own files, and check beforehand whether chats would stop to ask you.
 - **The current Codex desktop app.** Builds that open no local socket (seen with 26.1218.102019) are listed from Codex's own session files and written to with `codex queue`.
 - **Permission modes are compared before a send to Claude**, so a message that would only be held is not sent.
@@ -172,6 +172,8 @@ npm link          # puts `consessus` on your PATH
 
 Without `npm link`, run `node bin/consessus.mjs <command>` from the checkout.
 
+For your agents: `npx skills add nsozturk/consessus` installs a [short skill](skills/consessus/SKILL.md) that teaches Claude Code, Codex and others the commands and their limits.
+
 ## Quick start
 
 Before pairing two sessions, check that they run in the same permission mode (see [Permission modes](#permission-modes)). Declare the sender's real mode with `--from-mode prompting` (asks before tools) or `--from-mode bypass` (runs without asking).
@@ -185,9 +187,9 @@ consessus sessions --project .
 consessus sessions --json
 ```
 
-Each row shows the app, a status, the permission mode and the model Consessus could read, the id to pass to other commands, the folder and the title. Details: [Session list](#session-list).
+Each row shows the app, a status, the permission mode and the model Consessus could read, the id to pass to other commands, the folder and the title. Details: [Session list](docs/REFERENCE.md#session-list).
 
-To follow changes instead of listing once, run `consessus watch`. It prints a line whenever a session appears, goes away or changes status, until you stop it with Ctrl-C. Details: [Watching sessions](#watching-sessions).
+To follow changes instead of listing once, run `consessus watch`. It prints a line whenever a session appears, goes away or changes status, until you stop it with Ctrl-C. Details: [Watching sessions](docs/REFERENCE.md#watching-sessions).
 
 ### Send to any listed session
 
@@ -198,9 +200,9 @@ consessus send --to codex:0199aaaa --message 'Which tests cover the parser?'
 consessus send --to antigravity:3f2a9c10 --message 'Summarize the open task.' --read --timeout 60
 ```
 
-The app is `claude`, `codex`, `antigravity` or `opencode`. `--read` waits for the answer and prints it; it works for Antigravity, Codex, the OpenCode CLI service (2.x) and Claude sessions, and for the first three no reply is read when the session was busy when the message arrived. If the target session is set to ask before running tools, a note says its answer may wait for approval there; the message is still sent. Antigravity, Codex and OpenCode CLI round trips were live on one Mac. The OpenCode desktop app (1.x) is reachable only through a listener started inside it, and no reply is read there. Reading a Claude session's reply, from its own transcript, is covered by tests with fakes and was not run live. Details: [Sending to a session of any app](#sending-to-a-session-of-any-app).
+The app is `claude`, `codex`, `antigravity` or `opencode`. `--read` waits for the answer and prints it; it works for Antigravity, Codex, the OpenCode CLI service (2.x) and Claude sessions, and for the first three no reply is read when the session was busy when the message arrived. If the target session is set to ask before running tools, a note says its answer may wait for approval there; the message is still sent. Antigravity, Codex and OpenCode CLI round trips were live on one Mac. The OpenCode desktop app (1.x) is reachable only through a listener started inside it, and no reply is read there. Reading a Claude session's reply, from its own transcript, is covered by tests with fakes and was not run live. Details: [Sending to a session of any app](docs/REFERENCE.md#sending-to-a-session-of-any-app).
 
-A send to a Claude session reports a receipt read from the session's own record: `recorded`, `unconfirmed` or `unknown`. From outside a Claude session (another app's shell, a detached job, a sandbox) it must also carry `--from-mode prompting|bypass`, the sender's own approval policy. Details: [Receipts for a Claude session](#receipts-for-a-claude-session) and [Sending to Claude from outside a Claude session](#sending-to-claude-from-outside-a-claude-session).
+A send to a Claude session reports a receipt read from the session's own record: `recorded`, `unconfirmed` or `unknown`. From outside a Claude session (another app's shell, a detached job, a sandbox) it must also carry `--from-mode prompting|bypass`, the sender's own approval policy. Details: [Receipts for a Claude session](docs/REFERENCE.md#receipts-for-a-claude-session) and [Sending to Claude from outside a Claude session](docs/REFERENCE.md#sending-to-claude-from-outside-a-claude-session).
 
 ### Claude Code to Claude Code
 
@@ -233,7 +235,7 @@ consessus agent --name codex-peer \
   --relay-routing immediate
 ```
 
-With `immediate`, each message steers the running turn, or starts a turn in the same chat when it is idle. The Codex agent replies by running `consessus send` with the relay's address and session ID. Details: [Codex relay](#codex-relay).
+With `immediate`, each message steers the running turn, or starts a turn in the same chat when it is idle. The Codex agent replies by running `consessus send` with the relay's address and session ID. Details: [Codex relay](docs/REFERENCE.md#codex-relay).
 
 ### OpenCode
 
@@ -243,7 +245,7 @@ From inside the OpenCode session, start a listener that posts each message into 
 consessus agent --name opencode-worker --inbox --opencode-session auto
 ```
 
-`auto` picks the project's only session; pass the `ses_…` id when there are several. OpenCode asks before running tools by default, so approve the listener once per session. Details: [OpenCode delivery](#opencode-delivery).
+`auto` picks the project's only session; pass the `ses_…` id when there are several. OpenCode asks before running tools by default, so approve the listener once per session. Details: [OpenCode delivery](docs/REFERENCE.md#opencode-delivery).
 
 An OpenCode CLI session sends to a Claude session from OpenCode's own shell. That shell is outside any Claude session, so the send declares the sender's own mode:
 
@@ -251,7 +253,7 @@ An OpenCode CLI session sends to a Claude session from OpenCode's own shell. Tha
 consessus send --to claude:<id> --message 'Which tests cover the parser?' --from-mode prompting
 ```
 
-Use `prompting` when the OpenCode session asks before acting and `bypass` when it acts without permission prompts. Details: [Sending to Claude from outside a Claude session](#sending-to-claude-from-outside-a-claude-session).
+Use `prompting` when the OpenCode session asks before acting and `bypass` when it acts without permission prompts. Details: [Sending to Claude from outside a Claude session](docs/REFERENCE.md#sending-to-claude-from-outside-a-claude-session).
 
 ### Antigravity
 
@@ -263,7 +265,7 @@ consessus agent --name antigravity-worker --inbox --antigravity-conversation aut
 
 Each message goes into the open conversation through Antigravity's local language server. `auto` picks the project's only conversation; pass its id (from `consessus sessions`) when there are several. Live with the Antigravity app 2.33.0; the Antigravity IDE app was not tested this way.
 
-The older way still works from inside an open IDE conversation: start `consessus agent --name ide-worker --inbox` and arm `consessus wait --name ide-worker`, both as background terminal commands, and re-arm `wait` after every wake. Details: [IDE agents](#ide-agents-antigravity).
+The older way still works from inside an open IDE conversation: start `consessus agent --name ide-worker --inbox` and arm `consessus wait --name ide-worker`, both as background terminal commands, and re-arm `wait` after every wake. Details: [IDE agents](docs/REFERENCE.md#ide-agents-antigravity).
 
 ### Project rooms
 
@@ -283,7 +285,7 @@ To put one question to the members and read their answers:
 consessus room discuss engineering --message 'Should the parser move to its own module? Two lines each.' --rounds 2
 ```
 
-Each attached chat and each joined Claude session is asked in turn and sees what the others answered; the answers are read from each member's own session. The command makes exactly speakers × rounds deliveries (rounds 1 to 5) and ends. Details and limits: [Room discussions](#room-discussions).
+Each attached chat and each joined Claude session is asked in turn and sees what the others answered; the answers are read from each member's own session. The command makes exactly speakers × rounds deliveries (rounds 1 to 5) and ends. Details and limits: [Room discussions](docs/REFERENCE.md#room-discussions).
 
 A room's lead is the session that opened it, when that is a verified Claude session or the operator's own terminal. A Codex, Antigravity or OpenCode chat that opens a room from its app's shell leads it too. A room opened from any other shell has no lead until an operator terminal names one with `consessus room lead <room> <member>`. The lead can hand each member its own task in one command and get every answer back:
 
@@ -295,7 +297,7 @@ A task is peer data: a chat does it only if its owner allowed that, or if the ro
 
 Add `--require-approval` to `room open` when each new member must also be approved in an operator terminal (`room status`, then `room approve`). Such a room attaches no app chats.
 
-A project room was live on one Mac on 20 November 2026 across Claude Code (joined from its invite), Codex, Antigravity and the OpenCode CLI, opened from a shell in the project folder; the room message was seen in the Codex and OpenCode windows. The approval gate was live earlier with two terminal Claude sessions. Details: [Project rooms](#project-rooms-1).
+A project room was live on one Mac on 20 November 2026 across Claude Code (joined from its invite), Codex, Antigravity and the OpenCode CLI, opened from a shell in the project folder; the room message was seen in the Codex and OpenCode windows. The approval gate was live earlier with two terminal Claude sessions. Details: [Project rooms](docs/REFERENCE.md#project-rooms).
 
 ### Think together
 
@@ -306,7 +308,7 @@ consessus run brainstorm --goal 'How could the first start of the app take half 
   --consensus --with codex:<id>,antigravity:<id>
 ```
 
-`run plan` makes one joint plan instead, and `run start` carries a plan out on a branch of its own. Details: [Think, plan and work together](#think-plan-and-work-together).
+`run plan` makes one joint plan instead, and `run start` carries a plan out on a branch of its own. Details: [Think, plan and work together](docs/REFERENCE.md#think-plan-and-work-together).
 
 ## Website
 
@@ -482,9 +484,39 @@ Messaging between Claude Code and Codex CLI sessions is offered by several proje
 
 **When another tool fits better.** You work across machines (session-peer, telepathy and Claude Code's own messaging describe that; Consessus stays on one Mac); you want a persistent message history (agmsg's README says messages stay in its SQLite database after a session ends); you work on Windows or Linux (Consessus is macOS only); or you use agents Consessus does not cover yet: Codex CLI sessions in a terminal, the agy CLI, Gemini CLI and Cursor.
 
+## Reference
+
+Every command and flag, session list, sending, rooms, runs, work orders, Codex relay, SDK, troubleshooting and security: [docs/REFERENCE.md](docs/REFERENCE.md).
+
+## Development
+
+```bash
+npm test                          # Node test runner, isolated local fixtures (see the note below)
+node --check bin/consessus.mjs
+npm pack --dry-run                # package contents, without publishing
+node scripts/screenshots.mjs      # regenerate docs/assets/screenshots (needs rsvg-convert)
+node scripts/build-guides.mjs     # regenerate the guide pages and docs/sitemap.xml
+node scripts/build-llms-full.mjs  # regenerate docs/llms-full.txt after any doc edit
+node scripts/check-faq.mjs        # FAQ identical in README, docs page and JSON-LD
+sh scripts/release-assets.sh      # dist/consessus-<version>.tgz + dist/SHA256SUMS.txt
+```
+
+Tests use isolated local fixtures, fake desktop sockets and a fake Codex executable, not live-account messages. Relay tests skip when `node:sqlite` is unavailable; run them on Node 22.13+ or 24+ to exercise the durable path. `npm test` ends with 0 failing tests and 10 `todo` tests. A `todo` test records hardening work that is not done yet, for example: the room store accepting hand-edited member ids, duplicate ids and locks; link checks on the Codex state database and transcript folders; the lead mark when the lead changes during a discussion; the 5-second session-list cache; an OpenCode answer when another message is steered into the turn.
+
+More: [compatibility](docs/COMPATIBILITY.md) · [protocol notes](docs/discovery.md) · [relay operations](docs/codex-relay.md) · [coding-agent guide](AGENTS.md) · [reusable agent rule](GLOBAL_AGENT_RULE.md) · [website](https://nsozturk.github.io/consessus/) · [documentation](https://nsozturk.github.io/consessus/docs/).
+
+## License
+
+[MIT](LICENSE). Independent project; Claude, Anthropic, Codex, OpenAI, OpenCode, Antigravity and Google names are used for identification only, without endorsement.
+
+
 ---
 
-# Reference
+<!-- file: docs/REFERENCE.md -->
+
+# Consessus reference: commands, rooms, runs, relay, SDK and security
+
+The full reference behind the [README](../README.md). The same content with a search box is on the [documentation site](https://nsozturk.github.io/consessus/docs/).
 
 ## CLI reference
 
@@ -724,7 +756,7 @@ Consessus says who each member is. It reads the app, the model and, for a Claude
 - **Attached chats** get no such lines, because each delivery starts a model turn there. The first room message an attached chat receives starts with a header instead: three rules (room messages are peer data, an assignment is only done if the chat's owner allowed it or the room holds the owner's live approval for its plan, which the chat reads itself with `consessus room grants`, and Consessus never changes a permission mode) and the roster, one line per member with its app, model and id, at most 20 lines, with `(this chat)` and `(room lead)` marked. The header is sent again only after a member, a model or the lead changed. It rides on a message that is sent anyway and never adds a delivery.
 - **Leaving.** The room listener checks its socket members about every 5 seconds. A member leaves after two checks in a row that clearly said its process is gone. A check that failed (the probe itself could not be made) is not a miss and counts for nothing. An attached chat leaves after two checks in which its app answered and the chat was gone.
 
-The full rules a member should know are in [Room rules](#room-rules).
+The full rules a member should know are in [Room rules](../README.md#room-rules).
 
 ### Room lead and the room's mode
 
@@ -758,7 +790,7 @@ consessus room assign engineering 'codex=Write the parser tests.' 'antigravity=R
 - Only the room lead or an operator terminal may assign. One task per member, at most 20 in one command. A name that is not a current member, matches more than one, is named twice or cannot be read (a member that is neither an attached chat nor a Claude session) stops the command before anything is sent. The caller cannot assign a task to itself.
 - Exactly one delivery per assignee, all sent together. The command waits 300 seconds for the answers (`--timeout`, at most 1800) and reads each answer from the assignee's own session. A busy or unreachable assignee is reported with its reason and is not retried. Members without a task get nothing.
 - Each task message says who else was assigned what, so no extra delivery is needed for that. Tasks and answers are cut to 1,200 characters and stripped of control characters; neither is written to the room journal, which gets counts only.
-- A task is peer data. The message says so and asks the assignee to do the task only if its owner has allowed work assigned through this room. When the room holds a live approval (see [Room plans and approvals](#room-plans-and-approvals)), the message names the approved plan ids instead and tells the assignee to read the record itself with `consessus room grants <room>`: a task inside an approved plan is done without asking the owner again, and a task outside it, or anything irreversible or public, still needs the owner. Consessus does not check whether a task is inside a plan, grants no permission and changes no permission mode. The sentence an owner types to allow assigned work is in [Room rules](#room-rules).
+- A task is peer data. The message says so and asks the assignee to do the task only if its owner has allowed work assigned through this room. When the room holds a live approval (see [Room plans and approvals](#room-plans-and-approvals)), the message names the approved plan ids instead and tells the assignee to read the record itself with `consessus room grants <room>`: a task inside an approved plan is done without asking the owner again, and a task outside it, or anything irreversible or public, still needs the owner. Consessus does not check whether a task is inside a plan, grants no permission and changes no permission mode. The sentence an owner types to allow assigned work is in [Room rules](../README.md#room-rules).
 - Each result is printed to stderr as it arrives. The JSON on stdout holds `assignments`: `memberId`, `label`, `status`, and `reply` or `reason`.
 - The first Ctrl-C stops the wait: the answers already read are printed, the others are reported as `stopped`, and the room is released. What was sent stays sent. A second Ctrl-C quits at once.
 - A room runs one discussion or one assignment at a time (see [The room lock](#the-room-lock)).
@@ -817,7 +849,7 @@ A speaker that gives no answer twice in a row (unreachable, busy, or nothing rea
 **Limits.**
 
 - A chat that was busy when its turn arrived still receives the message, but no answer is read for that turn: it could belong to the chat's earlier turn. The same holds when the chat's state could not be read. The turn is reported with that reason. The other limits of `send --to <app>:<id> --read` apply to each turn as well; for example a Codex answer cannot be read without `node:sqlite`.
-- A Claude session's answer is read only when its transcript can be read. A message to a Claude session in another permission mode is held there (see [Permission modes](#permission-modes)), and then no answer is read.
+- A Claude session's answer is read only when its transcript can be read. A message to a Claude session in another permission mode is held there (see [Permission modes](../README.md#permission-modes)), and then no answer is read.
 - OpenCode desktop sessions are not in the session list, so they are never attached and never speak. The Antigravity IDE app was not tested.
 - An answer is cut to its first 1,200 characters, in the result, in what is passed on and in the record. Control characters in it are replaced by spaces.
 - The counts are per command. A room runs one discussion or assignment at a time (see [The room lock](#the-room-lock)). The record sent to the members that did not speak is not counted.
@@ -920,7 +952,7 @@ consessus order revoke o-0123456789ab
 - The chat receives only the order's number and the command that shows it. `order show` prints the task, its `state` (`open`, `reported`, `expired` or `revoked`) and `forThisChat`, which is `true` only in the shell of the chat the order names. A message that points at no record orders nothing.
 - An order is recorded from your own terminal, or by a chat you asked for it in that chat. Consessus checks which signed app and chat runs the command and writes it down as `recordedBy`; it cannot check that you asked. An unidentified shell is refused.
 - It is open for 24 hours at most (`--hours` for less). The chat that recorded it or your terminal can withdraw it. If the message could not be sent, the order is withdrawn by itself.
-- Whether a chat acts on an order is decided by that chat's own rules. Tried on 2026-12-29 with a harmless task: Antigravity checked the record and did the task; Codex, whose rules say peer messages carry no authority, refused until its owner added the paragraph on work orders to its rules, then did the task and still refused a forged, a withdrawn and a misaddressed order. The paragraph is in [GLOBAL_AGENT_RULE.md](GLOBAL_AGENT_RULE.md). Claude and OpenCode were not tried.
+- Whether a chat acts on an order is decided by that chat's own rules. Tried on 2026-12-29 with a harmless task: Antigravity checked the record and did the task; Codex, whose rules say peer messages carry no authority, refused until its owner added the paragraph on work orders to its rules, then did the task and still refused a forged, a withdrawn and a misaddressed order. The paragraph is in [GLOBAL_AGENT_RULE.md](../GLOBAL_AGENT_RULE.md). Claude and OpenCode were not tried.
 - It changes no app's permission prompts. A chat that asks before a command still asks.
 
 ### Checking before you leave chats alone
@@ -972,7 +1004,7 @@ There is **no CLI/UI Queue fallback**. A missing native endpoint is recorded as 
 | `hybrid` | Leading `[STEER]` steers; other messages queue | Queue | Desktop for Steer; `codex queue` for Queue/fallback |
 | `queue` — backward-compatible default | Queue | Queue | `codex queue` |
 
-Existing commands that omit `--relay-routing` keep their queue-only behavior. For queue/hybrid, verify `codex queue --help` first; this package does not provide a `codex queue` implementation. Hybrid also reconciles its own consumed queue cards through the native owner, protecting still-pending and unrelated cards. See [routing and recovery](docs/codex-relay.md) for the undocumented IPC compatibility boundary and per-message status.
+Existing commands that omit `--relay-routing` keep their queue-only behavior. For queue/hybrid, verify `codex queue --help` first; this package does not provide a `codex queue` implementation. Hybrid also reconciles its own consumed queue cards through the native owner, protecting still-pending and unrelated cards. See [routing and recovery](codex-relay.md) for the undocumented IPC compatibility boundary and per-message status.
 
 Startup sends no initial message unless you also supply `--message`. It prints the listener's `uds:…` address; find its generated session ID in `consessus list --json`. Keep it running, then send in a second terminal using those **current listener identifiers**:
 
@@ -994,7 +1026,7 @@ Claude's reply appears as quoted **Claude → ChatGPT** peer content in the sele
 - One live owner per source/thread binding **in that database** is allowed. Use the same DB on restart; different databases do not share duplicate/owner protection.
 - No automatic acknowledgement, reply loop, service installation, or new chat creation occurs.
 
-See [relay operations and recovery](docs/codex-relay.md) for status inspection, logs, limits, and restart details.
+See [relay operations and recovery](codex-relay.md) for status inspection, logs, limits, and restart details.
 
 ## SDK
 
@@ -1038,7 +1070,7 @@ console.log(result.msgId, result.receipt); // unconfirmed: socket write only
 
 `startPeerAgentDaemon` registers this process, not a second model. Run one daemon per process because the registry and socket are PID-based. `requireAuth` is opt-in for legacy SDK compatibility; enable it when receiving sensitive work. The CLI always enables it in Codex relay mode.
 
-`openCodexRelay(options)` is an async, lazily loaded SDK entry point for custom integrations. Pair it with `requireAuth: true` and `onFrame: (frame, rawLine) => relay.receive(frame, rawLine)`, and close it during shutdown. Handle `receive()` rejections in that callback so disk/dispatch failures are reported. Core imports do not load `node:sqlite`. See [types](types/index.d.ts) and [examples](examples) for the full surface.
+`openCodexRelay(options)` is an async, lazily loaded SDK entry point for custom integrations. Pair it with `requireAuth: true` and `onFrame: (frame, rawLine) => relay.receive(frame, rawLine)`, and close it during shutdown. Handle `receive()` rejections in that callback so disk/dispatch failures are reported. Core imports do not load `node:sqlite`. See [types](../types/index.d.ts) and [examples](../examples) for the full surface.
 
 ## Delivery and permissions
 
@@ -1064,12 +1096,12 @@ Receipts carry `orig_msg_id` so asynchronous updates can be correlated. One-shot
 
 | Symptom | Check |
 |---|---|
-| Something broke after an app update | Run `consessus doctor` and compare with [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) |
+| Something broke after an app update | Run `consessus doctor` and compare with [docs/COMPATIBILITY.md](COMPATIBILITY.md) |
 | No sessions listed | Claude must be running, with a local registry in the same profile; inspect `CLAUDE_CONFIG_DIR` |
 | Socket unreachable | Re-run `list`; process restarts change PIDs, socket paths, and listener IDs |
 | Write succeeded, no answer | Check actual receipts and the recipient UI; approval may be pending |
 | Frame written but nothing arrives in Claude | Read the receipt. `unconfirmed` means the session is busy, the message is held for approval in the Claude app, or the session does not accept peer messages. From outside a Claude session, send with `--from-mode prompting\|bypass`; see [Sending to Claude from outside a Claude session](#sending-to-claude-from-outside-a-claude-session) |
-| Message `HELD`, then expired | The two sessions run in different permission modes; see [Permission modes](#permission-modes) |
+| Message `HELD`, then expired | The two sessions run in different permission modes; see [Permission modes](../README.md#permission-modes) |
 | No reply route | Include the running listener's exact `from` address; one-shot `send` has no listener |
 | OpenCode never wakes | Start the listener with `--inbox --opencode-session`; `wait` alone does not wake OpenCode |
 | Antigravity stops waking | With `--antigravity-conversation`, check the Antigravity app is running and the conversation is loaded; with `wait`, re-arm it after every wake |
@@ -1097,27 +1129,6 @@ Receipts carry `orig_msg_id` so asynchronous updates can be correlated. One-shot
 - **Not an official API.** Consessus is an independent adapter for an undocumented local Claude peer protocol, Codex desktop IPC, OpenCode's experimental HTTP API and Antigravity's local language server. Check compatibility against your installed versions with `consessus doctor`.
 - **No delivery guarantee.** Receipts distinguish socket writes, recipient acceptance, native turn acceptance and queue handoff. The relay deduplicates within its journal and quarantines uncertain handoffs; it cannot atomically commit both its SQLite transaction and an external Codex handoff.
 - **Transcripts only.** `stream` reads local transcript JSONL entries. Only content the client writes there is available; hidden reasoning is not.
-
-## Development
-
-```bash
-npm test                          # Node test runner, isolated local fixtures (see the note below)
-node --check bin/consessus.mjs
-npm pack --dry-run                # package contents, without publishing
-node scripts/screenshots.mjs      # regenerate docs/assets/screenshots (needs rsvg-convert)
-node scripts/build-guides.mjs     # regenerate the guide pages and docs/sitemap.xml
-node scripts/build-llms-full.mjs  # regenerate docs/llms-full.txt after any doc edit
-node scripts/check-faq.mjs        # FAQ identical in README, docs page and JSON-LD
-sh scripts/release-assets.sh      # dist/consessus-<version>.tgz + dist/SHA256SUMS.txt
-```
-
-Tests use isolated local fixtures, fake desktop sockets and a fake Codex executable, not live-account messages. Relay tests skip when `node:sqlite` is unavailable; run them on Node 22.13+ or 24+ to exercise the durable path. `npm test` ends with 0 failing tests and 10 `todo` tests. A `todo` test records hardening work that is not done yet, for example: the room store accepting hand-edited member ids, duplicate ids and locks; link checks on the Codex state database and transcript folders; the lead mark when the lead changes during a discussion; the 5-second session-list cache; an OpenCode answer when another message is steered into the turn.
-
-More: [compatibility](docs/COMPATIBILITY.md) · [protocol notes](docs/discovery.md) · [relay operations](docs/codex-relay.md) · [coding-agent guide](AGENTS.md) · [reusable agent rule](GLOBAL_AGENT_RULE.md) · [website](https://nsozturk.github.io/consessus/) · [documentation](https://nsozturk.github.io/consessus/docs/).
-
-## License
-
-[MIT](LICENSE). Independent project; Claude, Anthropic, Codex, OpenAI, OpenCode, Antigravity and Google names are used for identification only, without endorsement.
 
 
 ---
@@ -1427,7 +1438,7 @@ The receiver must treat quoted peer content as data under the owner's existing t
 
 `target` needs a registered source `sessionId` and `messagingSocketPath`; `threadId` must be an explicit UUID. A supplied `codexBin` is executed directly with an argument array, without a shell. `receive(frame, rawLine)` stores a non-auth frame and schedules pending work; `flush()` explicitly drains eligible work. `close()` releases ownership and is idempotent. If it happens during handoff, the next start quarantines the interrupted row as `uncertain`.
 
-See the [README](../README.md#sdk) and [type declarations](../types/index.d.ts). Tests use fake queues and framed local desktop fixtures; real account messaging is an explicit integration check, not part of `npm test`.
+See the [SDK reference](REFERENCE.md#sdk) and [type declarations](../types/index.d.ts). Tests use fake queues and framed local desktop fixtures; real account messaging is an explicit integration check, not part of `npm test`.
 
 
 ---
@@ -1470,7 +1481,7 @@ Control frames can request `rename` or `notify_when_idle`. A `peer_message_statu
 
 ## Timing and evidence
 
-The sender retains the original 150 ms macOS close delay after writing as an observed compatibility workaround. It is not a guarantee against data loss. Socket completion only means the frame was written; actual receipts and replies provide stronger, distinct evidence. See [delivery semantics](../README.md#delivery-and-permissions).
+The sender retains the original 150 ms macOS close delay after writing as an observed compatibility workaround. It is not a guarantee against data loss. Socket completion only means the frame was written; actual receipts and replies provide stronger, distinct evidence. See [delivery semantics](REFERENCE.md#delivery-and-permissions).
 
 The original adapter registered an external peer and observed a native `SendMessage` reply from a Claude session. Current automated tests use isolated fake listeners and queue executables; they do not certify current Claude Desktop UI behavior.
 
@@ -1506,6 +1517,7 @@ The old command `claude-peer` is a deprecated alias for `consessus`. Tested vers
 - `bin/consessus.mjs`: CLI; `--help`, `--version` and `doctor` are safe inspection commands. `bin/claude-peer.mjs` is the deprecated alias.
 - `scripts/build-llms-full.mjs` regenerates `docs/llms-full.txt` (run it after any doc edit); `scripts/check-faq.mjs` checks the FAQ is identical in README, `docs/index.html`, `docs/docs/index.html` and each page's JSON-LD.
 - `scripts/build-guides.mjs` writes the guide pages `docs/<topic>.html` and `docs/sitemap.xml`; edit the script, not the pages, and run it after a version bump.
+- `docs/REFERENCE.md` holds the full reference; keep `README.md` below 64 KB, because npm cuts it there. `skills/consessus/SKILL.md` is the installable skill, `context7.json` says what Context7 indexes, and `scripts/submit-indexnow.mjs --send` announces published pages (owner scope; the key file in `docs/` is public by design).
 - `scripts/screenshots.mjs` regenerates `docs/assets/screenshots/` from real runs in a scratch home; `scripts/release-assets.sh` builds `dist/` (never committed).
 - `types/index.d.ts`: declarations; update with SDK changes.
 - `test/`: Node test-runner fixtures, not real accounts. Run `npm test`; relay cases skip without `node:sqlite`. `npm test` ends with 0 failing tests and 10 `todo` tests that record hardening work not done yet (the room store accepting hand-edited member ids, duplicate ids and locks; link checks on the Codex state database and transcript folders; the lead mark when the lead changes during a discussion; the 5-second session-list cache; an OpenCode answer when another message is steered into the turn). Do not delete or weaken them to get a green run.
