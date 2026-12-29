@@ -7,17 +7,17 @@
   <a href="#requirements"><img src="https://img.shields.io/badge/node-18%2B-70d6b0" alt="Node.js 18 or newer"></a>
   <a href="#requirements"><img src="https://img.shields.io/badge/platform-macOS-8b9aff" alt="Platform: macOS"></a>
   <a href="package.json"><img src="https://img.shields.io/badge/dependencies-zero-70d6b0" alt="Zero runtime dependencies"></a>
-  <a href="package.json"><img src="https://img.shields.io/badge/version-1.0.1-8b9aff" alt="Version 1.0.1"></a>
+  <a href="package.json"><img src="https://img.shields.io/badge/version-1.2.0-8b9aff" alt="Version 1.2.0"></a>
   <a href="AGENTS.md"><img src="https://img.shields.io/badge/AI_agent_guide-included-70d6b0" alt="AI agent guide included"></a>
 </p>
 
 <p align="center">
-  <a href="#install">Install</a> · <a href="#quick-start">Quick start</a> · <a href="#project-rooms">Project rooms</a> · <a href="#room-rules">Room rules</a> · <a href="#faq">FAQ</a> · <a href="docs/COMPATIBILITY.md">Compatibility</a> · <a href="https://nsozturk.github.io/consessus/">Website</a> · <a href="https://nsozturk.github.io/consessus/docs/">Docs</a>
+  <a href="#install">Install</a> · <a href="#quick-start">Quick start</a> · <a href="#project-rooms">Project rooms</a> · <a href="#think-plan-and-work-together">Work together</a> · <a href="#room-rules">Room rules</a> · <a href="#faq">FAQ</a> · <a href="docs/COMPATIBILITY.md">Compatibility</a> · <a href="https://nsozturk.github.io/consessus/">Website</a> · <a href="https://nsozturk.github.io/consessus/docs/">Docs</a>
 </p>
 
 <p align="center"><code>claude-code</code> <code>codex</code> <code>opencode</code> <code>antigravity</code> <code>agent-to-agent</code> <code>multi-agent</code> <code>macos</code> <code>cli</code></p>
 
-# Consessus
+# Consessus — connect open Claude Code, Codex, OpenCode and Antigravity chats on macOS
 
 Consessus is a free, open-source CLI for macOS that lets Claude Code, Codex, OpenCode and Antigravity sessions on the same machine message each other and share project rooms.
 
@@ -29,12 +29,36 @@ What it is for:
 - **One list of what is open in the four apps.** `consessus sessions` prints one table with each session's app, status, permission mode, model, id, folder and title. The permission mode is only read, never changed.
 - **Send, and read the answer in the same command.** `consessus send --to <app>:<id> --message <text> --read` delivers to a listed session and prints its answer. Reading works for Antigravity, Codex, OpenCode CLI service and Claude sessions; no answer is read when an Antigravity, Codex or OpenCode session was busy when the message arrived.
 - **Project rooms with a fixed upper bound on deliveries.** Sessions working in the same folder share a room: a discussion in turns (exactly speakers × rounds deliveries), a free discussion that passes answers on under a cap of at most 20 deliveries, a room lead that hands each member its own task, and one owner approval of a written plan that every member reads itself instead of asking its own owner again. Every message arrives labelled as peer data, never as an instruction from the owner.
+- **Chats that brainstorm, plan and build together.** `consessus run` has several chats answer alone, then join one result; votes are counted and work is tested by a plain program, not by a model. It has an end time, stops chats at their plan limit and never pushes.
 
 Messaging between Claude Code and Codex CLI sessions in terminals is offered by several projects, and Consessus does not cover Codex CLI terminal sessions yet. See [Alternatives](#alternatives).
 
 Sessions working in the same folder can share a project room: one opens it, the project's open Codex, Antigravity and OpenCode chats are attached by themselves, Claude sessions are invited or join, and members send to one peer or to all. Each joining peer's identity is verified (signed app, socket owner, project); a room opened with `--require-approval` also needs the owner's approval in a terminal. Everything stays on the Mac: Unix domain sockets and loopback HTTP, no server, no account and no runtime dependencies.
 
 > **Undocumented integrations.** Consessus is independent of Anthropic, OpenAI, OpenCode and Google. It relies on local behaviour those apps do not document, and an update can change it. A completed socket write is **not** evidence that a model read your message.
+
+**Guides:** [connect Claude Code and Codex](https://nsozturk.github.io/consessus/connect-claude-code-and-codex.html) · [connect Antigravity and OpenCode](https://nsozturk.github.io/consessus/connect-antigravity-and-opencode.html) · [brainstorm and plan with several agents](https://nsozturk.github.io/consessus/multi-agent-brainstorm.html) · [compare agent messaging tools](https://nsozturk.github.io/consessus/compare.html)
+
+## What's new
+
+**1.2.0** adds joint work between chats and works with the current Codex desktop app again:
+
+- **Brainstorm, plan or build together.** `consessus run` puts one question or goal to several open chats. Each answers alone first, then they vote or score, join one result and may object. `run start` also carries the plan out on branches of its own, with a review by another chat and your test command. It never pushes. [How it works](#think-plan-and-work-together)
+- **Work orders and preflight.** Give one chat a task it can verify in your own files, and check beforehand whether chats would stop to ask you.
+- **The current Codex desktop app.** Builds that open no local socket (seen with 26.1218.102019) are listed from Codex's own session files and written to with `codex queue`.
+- **Permission modes are compared before a send to Claude**, so a message that would only be held is not sent.
+- **Questions in the app's own window.** The [agent rule](GLOBAL_AGENT_RULE.md) tells each chat to ask you with its app's own question card.
+
+Since the first release (1.0.0: sending to and reading from open chats, the session list, project rooms with discussions and assignments):
+
+| Version | Added |
+|---|---|
+| 1.0.1 | Receipts for a send to a Claude session |
+| 1.0.2 | `npm install -g consessus` |
+| 1.1.0 | One owner approval for a room's plan; a Codex, Antigravity or OpenCode chat can lead a room |
+| 1.2.0 | `run`, `order`, `preflight`, current Codex desktop builds |
+
+All changes: [CHANGELOG.md](CHANGELOG.md) · [releases](https://github.com/nsozturk/consessus/releases)
 
 ## Tested versions
 
@@ -66,7 +90,7 @@ Checked on 21 November 2026 on the Mac where every channel worked (`consessus do
 | Antigravity IDE | 2.8.0 | `68aa6d8eefef64812bb4e6d59a8566c4d31dca43a9af5d3ca320d472729a91d4` | Yes: same code-signature hash |
 | OpenCode desktop | 2.3.2 | `2c46269132d2acbd8a73ed931bb61fa39fd17e80facd815193c536c3ae4e052c` | Yes: same code-signature hash |
 
-- **ChatGPT / Codex desktop 26.1117.41037 breaks the Codex channel**: it opens no local IPC socket. Stay on 26.1111.71025 until Consessus supports the new build.
+- **ChatGPT / Codex desktop 26.1117.41037 and newer open no local IPC socket.** Since 1.2.0 Consessus lists those chats from Codex's own session files and writes with `codex queue` (live with 26.1218.102019). A busy chat shows the message as a Queue/Steer card. The Codex relay (`agent --codex-thread`) still needs a build with the socket, such as 26.1111.71025.
 - Download links, the CLI package hashes and how to check a file yourself: [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md#official-downloads-of-the-other-builds-that-work).
 
 What was proven live, per direction:
@@ -90,8 +114,13 @@ What was proven live, per direction:
 | Project room with the `--require-approval` gate | Live earlier with two terminal Claude sessions |
 | `room discuss`, turn mode and free mode, with Codex, Antigravity and OpenCode CLI chats and Claude sessions as speakers | Turn mode live on one Mac on 2026-11-20 with a Claude Code session, a Codex chat, an Antigravity conversation and an OpenCode CLI session as speakers; free mode not run live |
 | `room lead`, `room set --discussion` and `room assign` | room assign live on one Mac on 2026-11-20 (four tasks, four answers read back); room lead and room set not run live |
-| An attached chat as the room lead (the chat that opens a room from its app's shell leads it), and `room plan`, `room grant`, `room revoke`, `room grants` | Tests with fake members only; not run against the real apps. The chat-id variable was seen in live shells of Antigravity and OpenCode on one Mac on 2026-11-21 and held a chat id; for Codex only its name was found in the app's binary. A chat leading a room was not run live |
+| An attached chat as the room lead (the chat that opens a room from its app's shell leads it), and `room plan`, `room grant`, `room revoke`, `room grants` | Partly live on 2026-12-29: a Codex chat opened a room from its own shell, was recognised as the lead of an Antigravity and an OpenCode chat, and wrote a plan with `room plan`. `room grant` and `room revoke`: tests with fake members only |
 | The `MODEL` column, member profiles, introductions and the roster header | Live on one Mac on 2026-11-20; the model of an Antigravity conversation shows as unknown |
+| Codex desktop app 26.1218.102019, which opens no local socket: list its chats, send, read the answer | Live on one Mac on 2026-12-29 through `codex queue` and Codex's session files |
+| `run brainstorm`, `run plan`, `run start` | Live on one Mac on 2026-12-29 with one Codex and one Antigravity chat: two brainstorms and two small builds in a demo repository, a few minutes each. `run plan` alone, a Claude or OpenCode member and a whole night: not run live |
+| `order` | Live on 2026-12-29 with Codex and Antigravity; Claude and OpenCode not tried |
+| `preflight` | Live on 2026-12-29 on real Claude, Codex, Antigravity and OpenCode sessions |
+| Questions in the app's own question card | Live on 2026-12-29 in Codex and Antigravity; Claude and OpenCode not tried with this rule |
 | Sessions in different permission modes | Held, then denied or expired; the receiving model never sees it |
 
 Not covered yet: Codex CLI sessions in a terminal, the `agy` CLI, Gemini CLI, Cursor CLI, the Antigravity IDE app (only the older `wait` wake was live, with an earlier build of the listener), and the OpenCode desktop app except through a listener started inside it.
@@ -257,6 +286,17 @@ Add `--require-approval` to `room open` when each new member must also be approv
 
 A project room was live on one Mac on 20 November 2026 across Claude Code (joined from its invite), Codex, Antigravity and the OpenCode CLI, opened from a shell in the project folder; the room message was seen in the Codex and OpenCode windows. The approval gate was live earlier with two terminal Claude sessions. Details: [Project rooms](#project-rooms-1).
 
+### Think together
+
+Let two or more open chats work on one question. Nothing is changed in your files, and the result comes back to where you asked:
+
+```bash
+consessus run brainstorm --goal 'How could the first start of the app take half as long?' \
+  --consensus --with codex:<id>,antigravity:<id>
+```
+
+`run plan` makes one joint plan instead, and `run start` carries a plan out on a branch of its own. Details: [Think, plan and work together](#think-plan-and-work-together).
+
 ## Website
 
 The site is at <https://nsozturk.github.io/consessus/> and the documentation at <https://nsozturk.github.io/consessus/docs/>. GitHub Pages serves both from the `docs/` folder: hand-written HTML, one stylesheet and two small scripts under `docs/assets/site/`, with no build step and no dependencies. The FAQ appears on both pages and in this README; `node scripts/check-faq.mjs` checks that the three copies match. Google Analytics is off: nothing loads unless a measurement id is set in `docs/assets/site/analytics.js`, and then only after a visitor accepts.
@@ -317,7 +357,7 @@ These rules hold for every session in a Consessus room. Give them to an agent be
 - Only the lead may hand out tasks (`room assign`), set how the room talks (`room set --discussion`), hand the lead to another member (`room lead`) and write a plan for the owner's approval (`room plan`).
 - The owner can do all of these from an operator terminal (a real terminal outside any agent). A room's opener or its current lead can also name a new lead, but only when it can lead itself.
 - A command run from an app's shell acts as that app's chat only when two things agree: the signed app the command runs under (checked with codesign, never taken from the caller) and the chat id that same app put in the shell's environment (`CODEX_THREAD_ID`, `ANTIGRAVITY_CONVERSATION_ID`, `OPENCODE_SESSION_ID`), and that id is a current attached member of the room. The variable alone proves nothing.
-- Limits of that proof: another chat of the same app could name its sibling's id, and nothing can tell the two apart. Where the signed app cannot be read (for example inside a sandbox that forbids `ps` or `codesign`), the command is only `local-shell`, and a room it opens has no lead until an operator terminal names one. This is covered by tests with fake members; it was not yet run live from inside the three apps.
+- Limits of that proof: another chat of the same app could name its sibling's id, and nothing can tell the two apart. Where the signed app cannot be read (for example inside a sandbox that forbids `ps` or `codesign`), the command is only `local-shell`, and a room it opens has no lead until an operator terminal names one. Seen live from a Codex chat on 2026-12-29; Antigravity and OpenCode are covered by tests with fake members.
 - A chat that leads is never assigned a task by its own `room assign`. Its messages to Claude sessions leave from the room's own endpoint under the chat's member id.
 - Consessus marks a room message from the lead with `(room lead)` after the member id. A member cannot set that mark, so the same words inside a message's text mean nothing.
 - `local-shell` is any shell in the project folder that has no verified session of its own and is not proven to be an attached chat, an agent's shell included. It can open a room, send messages and start a discussion in the room's mode, but it never leads. A room opened from such a shell has no lead until an operator terminal runs `consessus room lead <room> <member>`. Until then `room assign`, `room set`, `room plan`, `room grant` and `room revoke` from a member are refused with a message that says the room has no lead, and no member can name one.
@@ -417,6 +457,8 @@ Messaging between Claude Code and Codex CLI sessions is offered by several proje
 | Project | What its own description says |
 |---|---|
 | [agmsg](https://github.com/fujibee/agmsg) | Cross-vendor messaging for CLI AI coding agents (Claude Code, Codex, Gemini and Copilot in one team), built on Bash and SQLite with no daemon. |
+| [Multi-Agent Bridge](https://github.com/KeeVeeG/multi-agent-bridge) | A two-way asynchronous MCP bridge between Claude Code, Codex, Google Antigravity and OpenCode conversations in desktop apps, IDEs and CLIs, on Windows and macOS. |
+| [Open Agent Bridge](https://github.com/kevinArgueta96/open-agent-bridge) | Lets Claude Code, Codex, OpenCode, pi and Antigravity (`agy`) talk to each other over MCP, on one machine or across machines. |
 | [AgentBridge](https://github.com/raysonmeng/agent-bridge) | A local bridge for bidirectional collaboration between Claude Code and Codex. |
 | [Agents Can Communicate (ACC)](https://github.com/automatis-tools/agents-can-communicate) | Messages between AI coding sessions in different vendors' clients, such as Claude Code and Codex; local, open source, no lead agent. |
 | [session-peer](https://github.com/abruption/session-peer) | Discovers and messages Claude Code, Codex and Antigravity sessions locally, over SSH, through MCP, or via an optional end-to-end encrypted relay. |
@@ -446,6 +488,9 @@ Messaging between Claude Code and Codex CLI sessions is offered by several proje
 | `agent` | Run a persistent peer listener | `--name`, `--to` + `--message`, `--from-mode`, `--notify-idle`, `--inbox`, `--opencode-session`, `--opencode-server`, `--antigravity-conversation`, `--room-control`, `--codex-thread`, `--relay-db`, `--relay-routing queue\|hybrid\|immediate` |
 | `wait` | Print the next unread inbox frame and exit | `--name`, `--timeout <seconds>`, `--json`, `--all` |
 | `room` | Project rooms | `open <room> --project <dir> [--require-approval] [--discussion turns\|free [--max-messages <n>]]`, `join`, `status`, `members`, `approve`, `deny`, `send --to <id>\|--all`, `discuss --message <text> [--rounds 1-5 \| --free [--max-messages <n>]] [--timeout <seconds>]`, `assign '<member>=<task>' ... [--timeout <seconds>]`, `lead <room> <member>`, `set <room> --discussion turns\|free [--max-messages <n>]`, `plan <room> '<what will be done>'`, `grant <room> <plan-id>`, `revoke <room> <plan-id>`, `grants <room>`, `leave` |
+| `run` | Several chats think or build together | `brainstorm`, `plan`, `start`: `--goal <file or text>`, `--lead <app>:<id>` or `--consensus`, `--with <app>:<id>[,...]`, `--hours`, `--tasks`, `--skills`, `--from-mode`; `start` also `--repo`, `--check`, `--plan <run-id>`, `--limit` or `--until-empty` with `--paid-off`; then `status`, `wait`, `stop`, `resume <run-id>` |
+| `order` | Give one chat a task it can verify | `<app>:<id> --message <task> [--hours <n>] [--read]`, `show <id>`, `report <id>`, `revoke <id>` |
+| `preflight` | Can these chats work without you? | `<app>:<id> ...` or `--project <dir>`, `--limit claude=60,codex=80`, `--json` |
 | `rename` | Rename a running session's title | `--to`, `--name` |
 
 `consessus --help` is the authoritative list. A `--to` target that starts with `claude:`, `codex:`, `antigravity:` or `opencode:` is looked up in the session list (see [Sending to a session of any app](#sending-to-a-session-of-any-app)). Other targets are Claude sessions and accept a PID, a full or prefix session ID, a case-insensitive name match, or an existing `.sock` path. Prefer a full session ID or PID when names overlap; the resolver chooses the first match. `CLAUDE_CONFIG_DIR` selects another Claude profile and is read when the module loads. `stream` sends each stdin line to its target; redirect or close stdin when you only want to watch. `rename` writes a control frame; the recipient decides whether to apply it.
@@ -457,7 +502,7 @@ Messaging between Claude Code and Codex CLI sessions is offered by several proje
 | App | Where the rows come from | Status values |
 |---|---|---|
 | `claude` | Claude's own session registry (terminal and Claude Desktop) | `idle`, `busy`, `shell` as Claude reports them; `listener` for a Consessus listener, which is a mailbox for another app, not a model |
-| `codex` | The Codex desktop app's local socket: the chats a window is showing | `open` |
+| `codex` | The Codex desktop app's local socket: the chats a window is showing. Chats without that socket (newer desktop builds, the VS Code extension): Codex's own session files, used in the last 12 hours | `open`; `idle`, `busy` from the session files |
 | `antigravity` | The running Antigravity language server: the conversations it has loaded | `idle`, `running` |
 | `opencode` | The OpenCode CLI background service: sessions that are busy or were used in the last twelve hours | `idle`, `busy` |
 
@@ -502,7 +547,7 @@ consessus send --to <app>:<id> --message <text> [--from-name <name>] [--from-mod
 | App | How the message is delivered |
 |---|---|
 | `claude` | Claude's own peer socket, as plain `send` does |
-| `codex` | Through the Codex desktop app's local socket: added to the running turn, or a new turn in the same chat when it is idle |
+| `codex` | Through the Codex desktop app's local socket: added to the running turn, or a new turn in the same chat when it is idle. Without the socket: with `codex queue`, and the status is `queued` |
 | `antigravity` | Through the running Antigravity language server, into the conversation with that id |
 | `opencode` | Through OpenCode's local server, into the session with that id |
 
@@ -524,7 +569,7 @@ The command prints a JSON result with `app`, `id`, `path` and `status` (`deliver
 - `--read` works for Antigravity sessions, Codex chats, sessions of the OpenCode CLI service (2.x) and Claude sessions.
 - No reply is read when the session was busy when the message arrived (a running Antigravity conversation, a Codex chat whose running turn took the message, or a busy OpenCode session), because an answer could belong to its earlier turn. The same holds when the session's state could not be read. A Claude session is the exception: its answer is found by the id of the message that was sent.
 - The Claude answer is read from the end of the session's own transcript, read-only. Consessus finds its own message there by its id and returns the last text of the turn that followed. Reasoning, tool calls and tool results are not read. The reply is `unavailable` when the transcript cannot be read (a `listener` row is a mailbox and writes none) and `timeout` when the message was held or the turn did not finish within the wait. Known limit: for a listed Claude row without a full session id or without a folder, the command ends with an error after the message was already sent.
-- The Codex answer is read from the desktop app's local history database, opened read-only through `node:sqlite`. Only the turn this command started is read.
+- The Codex answer is read from the desktop app's local history database, opened read-only through `node:sqlite`; for a chat written to with `codex queue`, from its session file. Only the turn this command started is read.
 - The OpenCode answer is read from the session's message list on the CLI service, with read requests only, and only from what follows the message this command posted. It is read only when the service returned the id of that message and told whether the session was busy; otherwise the reply is `not-read`.
 - The OpenCode desktop app (1.x) cannot be addressed this way, because its sessions are not listed. It is reachable only through a listener started inside it (see [OpenCode delivery](#opencode-delivery)), and no reply is read there.
 - Status: Antigravity, Codex and OpenCode CLI round trips (send, then read the answer) were live on one Mac. Not live: the OpenCode desktop app through `send --to`, and reading a Claude session's reply, which is covered by tests with fakes only.
@@ -688,7 +733,7 @@ consessus room lead engineering <member-id>
 - The lead speaks first when it is one of the speakers.
 - The setting moves no limit: at most 5 rounds, at most 20 deliveries, the time limit and one discussion per room at a time. The stored lead and setting are checked every time they are read, so a room file edited by hand cannot name `local-shell` or a member that is not current as lead, or raise a limit.
 - Without a lead, `room assign` and `room set` from a member are refused with a message that says the room has no lead and how an operator terminal names one, and a one-run change of mode or budget is refused as lead-only. An operator terminal can still assign, set the mode and name a lead. Sending and discussing in the room's mode stay open to every member.
-- `room lead` and `room set`, and an attached chat as lead, are covered by tests with fake members only; they were not run against the real apps. The chat-id variable was seen in live shells of Antigravity and OpenCode on one Mac on 2026-11-21 and held a chat id; for Codex only its name was found in the app's binary; a chat leading a room was not yet run live from inside Codex, Antigravity or OpenCode.
+- An attached chat as lead was seen live with Codex on 2026-12-29; `room lead` and `room set` are covered by tests with fake members only; they were not run against the real apps. The chat-id variable was seen in live shells of Antigravity and OpenCode on one Mac on 2026-11-21 and held a chat id; for Codex only its name was found in the app's binary; a chat leading a room was not yet run live from inside Codex, Antigravity or OpenCode.
 
 ### Room assignments
 
@@ -729,86 +774,7 @@ consessus room revoke engineering p1
 - The record is a file that only the owner's macOS account can write. It stops honest mistakes, not a process of the same account that forges files on purpose.
 - Every plan, approval and revocation is written to the room journal with the plan id and the member id, never the plan's text.
 - Without a lead, `room plan`, `room grant` and `room revoke` from a member are refused with the no-lead message; an operator terminal can still run them.
-- Covered by tests with fake members only; not run against the real apps.
-
-### Work orders
-
-A task you give to one chat from somewhere else, without a room. A plain message is only peer data, so a careful chat may just acknowledge it. An order is a record in your own files that the chat can check.
-
-```bash
-consessus order codex:<chat-id> --message 'Fix the failing parser test and commit on this branch.' --read
-consessus order show o-0123456789ab
-consessus order revoke o-0123456789ab
-```
-
-- The chat receives only the order's number and the command that shows it. `order show` prints the task, its `state` (`open`, `reported`, `expired` or `revoked`) and `forThisChat`, which is `true` only in the shell of the chat the order names. A message that points at no record orders nothing.
-- An order is recorded from your own terminal, or by a chat you asked for it in that chat. Consessus checks which signed app and chat runs the command and writes it down as `recordedBy`; it cannot check that you asked. An unidentified shell is refused.
-- It is open for 24 hours at most (`--hours` for less). The chat that recorded it or your terminal can withdraw it. If the message could not be sent, the order is withdrawn by itself.
-- Whether a chat acts on an order is decided by that chat's own rules. Tried on 2026-12-29 with a harmless task: Antigravity checked the record and did the task; Codex, whose rules say peer messages carry no authority, refused until its owner added the paragraph on work orders to its rules, then did the task and still refused a forged, a withdrawn and a misaddressed order. The paragraph is in [GLOBAL_AGENT_RULE.md](GLOBAL_AGENT_RULE.md). Claude and OpenCode were not tried.
-- It changes no app's permission prompts. A chat that asks before a command still asks.
-
-### Checking before you leave chats alone
-
-`consessus preflight` answers one question: can these chats work without you? It reads and reports; it never changes a mode.
-
-```bash
-consessus preflight claude:<id> codex:<id> --limit claude=60,codex=80
-consessus preflight --project .
-```
-
-- A chat is `BLOCKED` when its permission mode asks or may ask you, when the mode cannot be read, when its app's plan is used up to `--limit` (or fully, without a limit), or when it is a listener. The line says what to change in which app.
-- The fullest window counts: with 91% of the 5 hours and 20% of the week used, the chat is at 91%.
-- Plan usage is read for Claude and Codex with the [CodexBar](https://github.com/steipete/CodexBar) command `codexbar`, from the app's own CLI login. If your chats run on another account than that login, the number is not theirs. The Claude reading takes about 12 seconds. Antigravity and OpenCode usage is `unknown`; unknown is never treated as unused, and a `--limit` on it blocks because it could not be kept.
-- The exit code is 0 when at least two chats were checked and all can work without you, else 1.
-
-### Runs: thinking and working together
-
-A run gives two or more open chats one question or goal. The chats do the thinking; a plain program, not a model, asks, counts, tests and merges. There are three kinds:
-
-| Command | What you get | Changes files |
-|---|---|---|
-| `run brainstorm` | Ideas made without seeing each other, then built on, scored and joined into one result | no |
-| `run plan` | One joint plan, with the objections that stayed | no |
-| `run start` | The plan carried out on a branch of its own | only there |
-
-```bash
-consessus run brainstorm --goal 'How could the first start of the app take half as long?' \
-  --consensus --with codex:<id>,antigravity:<id>
-consessus run plan --goal goal.md --lead codex:<id> --with antigravity:<id>
-consessus run start --repo . --goal goal.md --plan r-01234567 --check 'npm test' \
-  --lead codex:<id> --with claude:<id>,antigravity:<id> --limit claude=60,codex=80 --from-mode bypass
-consessus run status r-01234567
-```
-
-**The result comes back to where you asked.** A run started from a Codex, Antigravity or OpenCode chat sends its report to that chat, which shows it to you. A Claude chat (and your terminal) waits for it with `consessus run wait <id>`, because the Claude app holds messages from outside whose mode differs. The report is always at `~/.consessus/runs/<id>/report.md`.
-
-**Who decides.** With `--lead` one chat writes the joint draft. With `--consensus` the chats vote on the proposals first: more than half wins; without a majority they vote once more knowing the reasons, and then the smallest of the leading plans is taken. Votes are counted by the program, authors are not named.
-
-How a joint result is made:
-
-1. **Alone.** Every chat answers without seeing the others. They are told to use no skill, so that the answers differ; `--skills` lets each use one of its choice.
-2. **Together.** They choose between the proposals (`--consensus`), or build on and score the ideas (brainstorm).
-3. **One draft**, joined from all contributions. The others agree or object, and the draft is changed once. Objections that stay are in the report.
-
-How `run start` goes on from there:
-
-4. **Work.** Each chat gets one task at a time, on a branch and in a folder of its own next to your repository. A chat saying "done" only starts a check: there must be a new commit and no loose files, and the run itself runs `--check`.
-5. **Review.** A chat that did not write the task reads the commit. A rejected task goes back once with the reason, then it is parked for you.
-6. **Merge.** Accepted work is merged and tested again before the run's own branch `consessus/<run>/night` moves to it.
-7. **Is the goal reached?** All chats answer without seeing each other. All yes: the run ends. A no counts only with something concrete and how it was seen; that becomes new work. The run also ends after three votes, after two votes without anything merged in between, or when only known gaps are named again.
-
-What keeps it in bounds:
-
-- **Your approval is one record**: goal, chats, folder, check command, limits and end time (8 hours for `run start`, 2 for the others, 24 at most). It is made from your terminal or by a chat you asked. Each task names who wrote its text, and `run stop` or the end time closes every open task at once.
-- **Nothing leaves your Mac.** Your own branch is never touched. Chats are told that a push is not allowed even if a task names it; the run cannot physically prevent one, but it stops when it sees one of its branches on a remote, or when the commit or branch of your own checkout changed.
-- **Plan usage.** A chat at its limit takes no more work and the others go on; with fewer than two left the run ends. Without `--limit`, Claude and Codex stop at 90%. A limit that cannot be read three times in a row counts as reached. Antigravity and OpenCode usage cannot be read, so only the end time bounds them.
-- **`--until-empty`** goes on until the plan is used up, for 24 hours at most. It must never cost extra: it does not start when Codex has paid credits, and for apps where that cannot be read (Claude, Antigravity, OpenCode) you state with `--paid-off <app>,...` that extra usage is off.
-- **`run start` begins only when `consessus preflight` passes**, so a chat that would stop to ask you is refused. The other two kinds accept such chats, since you are there to answer.
-- **`--check` runs code the chats wrote**, with your account's rights, as you would when testing it yourself.
-- After a crash or restart, `run resume` goes on from the saved state. An order that a chat did not open within 3 minutes is sent once more (an app can accept a message and lose it); it is the same order, so the task is done once. The Mac is kept awake while the run lives (`caffeinate`), except with the lid closed.
-- Folders and branches stay for you to look at; nothing is cleaned up.
-
-Tried on 2026-12-29 with one Codex and one Antigravity chat: a brainstorm started from the Codex chat whose result came back to it, and small runs in a demo repository, one of them without a lead that ended by a joint vote. A run with a Claude or an OpenCode member, and a whole night, have not been tried.
+- `room plan` and `room grants` were live with a Codex lead on 2026-12-29; `room grant` and `room revoke` are covered by tests with fake members only.
 
 ### Room discussions
 
@@ -876,6 +842,89 @@ Consessus reads as little as it can from another session, and every read has a c
 | The wait for one answer | 120 seconds in a discussion; 300 seconds for an assignment (`--timeout`, at most 1800) |
 
 Message text is never put into an error message or into the room journal. The journal holds member ids, states and counts.
+
+## Think, plan and work together
+
+Three commands for work that goes on without a room, and, if you want, without you: a **run** lets several chats think or build together, a **work order** gives one chat a task, and **preflight** says beforehand whether the chats can work without asking you.
+
+### Runs: brainstorm, plan, build
+
+A run gives two or more open chats one question or goal. The chats do the thinking; a plain program, not a model, asks, counts, tests and merges. There are three kinds:
+
+| Command | What you get | Changes files |
+|---|---|---|
+| `run brainstorm` | Ideas made without seeing each other, then built on, scored and joined into one result | no |
+| `run plan` | One joint plan, with the objections that stayed | no |
+| `run start` | The plan carried out on a branch of its own | only there |
+
+```bash
+consessus run brainstorm --goal 'How could the first start of the app take half as long?' \
+  --consensus --with codex:<id>,antigravity:<id>
+consessus run plan --goal goal.md --lead codex:<id> --with antigravity:<id>
+consessus run start --repo . --goal goal.md --plan r-01234567 --check 'npm test' \
+  --lead codex:<id> --with claude:<id>,antigravity:<id> --limit claude=60,codex=80 --from-mode bypass
+consessus run status r-01234567
+```
+
+**The result comes back to where you asked.** A run started from a Codex, Antigravity or OpenCode chat sends its report to that chat, which shows it to you. A Claude chat (and your terminal) waits for it with `consessus run wait <id>`, because the Claude app holds messages from outside whose mode differs. The report is always at `~/.consessus/runs/<id>/report.md`.
+
+**Who decides.** With `--lead` one chat writes the joint draft. With `--consensus` the chats vote on the proposals first: more than half wins; without a majority they vote once more knowing the reasons, and then the smallest of the leading plans is taken. Votes are counted by the program, authors are not named.
+
+How a joint result is made:
+
+1. **Alone.** Every chat answers without seeing the others. They are told to use no skill, so that the answers differ; `--skills` lets each use one of its choice.
+2. **Together.** They choose between the proposals (`--consensus`), or build on and score the ideas (brainstorm).
+3. **One draft**, joined from all contributions. The others agree or object, and the draft is changed once. Objections that stay are in the report.
+
+How `run start` goes on from there:
+
+4. **Work.** Each chat gets one task at a time, on a branch and in a folder of its own next to your repository. A chat saying "done" only starts a check: there must be a new commit and no loose files, and the run itself runs `--check`.
+5. **Review.** A chat that did not write the task reads the commit. A rejected task goes back once with the reason, then it is parked for you.
+6. **Merge.** Accepted work is merged and tested again before the run's own branch `consessus/<run>/night` moves to it.
+7. **Is the goal reached?** All chats answer without seeing each other. All yes: the run ends. A no counts only with something concrete and how it was seen; that becomes new work. The run also ends after three votes, after two votes without anything merged in between, or when only known gaps are named again.
+
+What keeps it in bounds:
+
+- **Your approval is one record**: goal, chats, folder, check command, limits and end time (8 hours for `run start`, 2 for the others, 24 at most). It is made from your terminal or by a chat you asked. Each task names who wrote its text, and `run stop` or the end time closes every open task at once.
+- **Nothing leaves your Mac.** Your own branch is never touched. Chats are told that a push is not allowed even if a task names it; the run cannot physically prevent one, but it stops when it sees one of its branches on a remote, or when the commit or branch of your own checkout changed.
+- **Plan usage.** A chat at its limit takes no more work and the others go on; with fewer than two left the run ends. Without `--limit`, Claude and Codex stop at 90%. A limit that cannot be read three times in a row counts as reached. Antigravity and OpenCode usage cannot be read, so only the end time bounds them.
+- **`--until-empty`** goes on until the plan is used up, for 24 hours at most. It must never cost extra: it does not start when Codex has paid credits, and for apps where that cannot be read (Claude, Antigravity, OpenCode) you state with `--paid-off <app>,...` that extra usage is off.
+- **`run start` begins only when `consessus preflight` passes**, so a chat that would stop to ask you is refused. The other two kinds accept such chats, since you are there to answer.
+- **`--check` runs code the chats wrote**, with your account's rights, as you would when testing it yourself.
+- After a crash or restart, `run resume` goes on from the saved state. An order that a chat did not open within 3 minutes is sent once more (an app can accept a message and lose it); it is the same order, so the task is done once. The Mac is kept awake while the run lives (`caffeinate`), except with the lid closed.
+- Folders and branches stay for you to look at; nothing is cleaned up.
+
+Tried on 2026-12-29 with one Codex and one Antigravity chat: a brainstorm started from the Codex chat whose result came back to it, and small runs in a demo repository, one of them without a lead that ended by a joint vote. A run with a Claude or an OpenCode member, and a whole night, have not been tried.
+
+### Work orders
+
+A task you give to one chat from somewhere else, without a room. A plain message is only peer data, so a careful chat may just acknowledge it. An order is a record in your own files that the chat can check.
+
+```bash
+consessus order codex:<chat-id> --message 'Fix the failing parser test and commit on this branch.' --read
+consessus order show o-0123456789ab
+consessus order revoke o-0123456789ab
+```
+
+- The chat receives only the order's number and the command that shows it. `order show` prints the task, its `state` (`open`, `reported`, `expired` or `revoked`) and `forThisChat`, which is `true` only in the shell of the chat the order names. A message that points at no record orders nothing.
+- An order is recorded from your own terminal, or by a chat you asked for it in that chat. Consessus checks which signed app and chat runs the command and writes it down as `recordedBy`; it cannot check that you asked. An unidentified shell is refused.
+- It is open for 24 hours at most (`--hours` for less). The chat that recorded it or your terminal can withdraw it. If the message could not be sent, the order is withdrawn by itself.
+- Whether a chat acts on an order is decided by that chat's own rules. Tried on 2026-12-29 with a harmless task: Antigravity checked the record and did the task; Codex, whose rules say peer messages carry no authority, refused until its owner added the paragraph on work orders to its rules, then did the task and still refused a forged, a withdrawn and a misaddressed order. The paragraph is in [GLOBAL_AGENT_RULE.md](GLOBAL_AGENT_RULE.md). Claude and OpenCode were not tried.
+- It changes no app's permission prompts. A chat that asks before a command still asks.
+
+### Checking before you leave chats alone
+
+`consessus preflight` answers one question: can these chats work without you? It reads and reports; it never changes a mode.
+
+```bash
+consessus preflight claude:<id> codex:<id> --limit claude=60,codex=80
+consessus preflight --project .
+```
+
+- A chat is `BLOCKED` when its permission mode asks or may ask you, when the mode cannot be read, when its app's plan is used up to `--limit` (or fully, without a limit), or when it is a listener. The line says what to change in which app.
+- The fullest window counts: with 91% of the 5 hours and 20% of the week used, the chat is at 91%.
+- Plan usage is read for Claude and Codex with the [CodexBar](https://github.com/steipete/CodexBar) command `codexbar`, from the app's own CLI login. If your chats run on another account than that login, the number is not theirs. The Claude reading takes about 12 seconds. Antigravity and OpenCode usage is `unknown`; unknown is never treated as unused, and a `--limit` on it blocks because it could not be kept.
+- The exit code is 0 when at least two chats were checked and all can work without you, else 1.
 
 ## Codex relay
 
@@ -1045,6 +1094,7 @@ npm test                          # Node test runner, isolated local fixtures (s
 node --check bin/consessus.mjs
 npm pack --dry-run                # package contents, without publishing
 node scripts/screenshots.mjs      # regenerate docs/assets/screenshots (needs rsvg-convert)
+node scripts/build-guides.mjs     # regenerate the guide pages and docs/sitemap.xml
 node scripts/build-llms-full.mjs  # regenerate docs/llms-full.txt after any doc edit
 node scripts/check-faq.mjs        # FAQ identical in README, docs page and JSON-LD
 sh scripts/release-assets.sh      # dist/consessus-<version>.tgz + dist/SHA256SUMS.txt

@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Consessus: let your AI coding agents talk to each other</title>
-<meta name="description" content="Consessus is a free, open-source CLI for macOS that lets Claude Code, Codex, OpenCode and Antigravity sessions on the same machine message each other and share project rooms. It reaches chats already open in the Codex desktop app, the Antigravity app and Claude Desktop, lists open sessions with their permission mode and model, reads answers back, and runs project rooms with a fixed upper bound on deliveries.">
+<title>Connect Claude Code, Codex, Antigravity &amp; OpenCode | Consessus</title>
+<meta name="description" content="Consessus is a free, open-source CLI for macOS that lets Claude Code, Codex, OpenCode and Antigravity sessions on the same machine message each other and share project rooms.">
 <link rel="canonical" href="https://nsozturk.github.io/consessus/">
 <meta name="color-scheme" content="dark">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23090d16'/%3E%3Cpath d='M22 11a8 8 0 1 0 0 10' fill='none' stroke='%23c9a45c' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Consessus">
-<meta property="og:title" content="Consessus: let your AI coding agents talk to each other">
+<meta property="og:title" content="Connect Claude Code, Codex, Antigravity &amp; OpenCode | Consessus">
 <meta property="og:description" content="Consessus is a free, open-source CLI for macOS that lets Claude Code, Codex, OpenCode and Antigravity sessions on the same machine message each other and share project rooms. It reaches chats already open in the Codex desktop app, the Antigravity app and Claude Desktop, lists open sessions with their permission mode and model, reads answers back, and runs project rooms with a fixed upper bound on deliveries.">
 <meta property="og:url" content="https://nsozturk.github.io/consessus/">
 <meta property="og:image" content="https://nsozturk.github.io/consessus/assets/site/og.png">
@@ -18,7 +18,7 @@
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Consessus: Let your AI coding agents talk to each other.">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Consessus: let your AI coding agents talk to each other">
+<meta name="twitter:title" content="Connect Claude Code, Codex, Antigravity &amp; OpenCode | Consessus">
 <meta name="twitter:description" content="Consessus is a free, open-source CLI for macOS that lets Claude Code, Codex, OpenCode and Antigravity sessions on the same machine message each other and share project rooms. It reaches chats already open in the Codex desktop app, the Antigravity app and Claude Desktop, lists open sessions with their permission mode and model, reads answers back, and runs project rooms with a fixed upper bound on deliveries.">
 <meta name="twitter:image" content="https://nsozturk.github.io/consessus/assets/site/og.png">
 <link rel="alternate" type="text/plain" href="llms.txt" title="llms.txt">
@@ -36,7 +36,7 @@
   "applicationCategory": "DeveloperApplication",
   "applicationSubCategory": "Command-line tool",
   "operatingSystem": "macOS",
-  "softwareVersion": "1.1.0",
+  "softwareVersion": "1.2.0",
   "softwareRequirements": "Node.js 18 or newer (Codex relay: Node.js 22.13 or newer)",
   "license": "https://opensource.org/licenses/MIT",
   "isAccessibleForFree": true,
@@ -145,7 +145,7 @@
 <div class="scenery" aria-hidden="true"><i class="on drift"></i><i></i></div>
 <header class="top">
   <a class="brand" href="./">Consessus</a>
-  <span class="ver">v1.1.0</span>
+  <span class="ver">v1.2.0</span>
   <span class="spacer"></span>
   <nav aria-label="Site">
     <a href="docs/">Docs</a>
@@ -230,6 +230,16 @@ consessus send --to antigravity:3f2a9c10 --message 'Summarize the open task.' --
       </div>
     </div>
 
+    <div class="feature pane" id="together" data-scene="2">
+      <div>
+        <h3>Brainstorm, plan and build together</h3>
+        <p>One question or goal, several open chats. Each answers alone first, then they vote or score, join one result and may object. The report comes back to the chat you asked in.</p>
+        <p class="more"><code>run brainstorm</code> and <code>run plan</code> change no file. <code>run start</code> carries the plan out on branches of its own: another chat reviews, your test command decides, and nothing is pushed. A plain program counts and merges, not a model. Tried on 2026-12-29 with one Codex and one Antigravity chat, a few minutes at a time; a whole night, a Claude member and an OpenCode member were not tried. <a href="docs/#together">Working together in the docs</a></p>
+      </div>
+<pre><code>consessus run brainstorm --goal 'How could the first start of the app take half as long?' \
+  --consensus --with codex:&lt;id&gt;,antigravity:&lt;id&gt;</code></pre>
+    </div>
+
     <div class="feature pane" id="rooms" data-scene="4">
       <div>
         <h3>Project rooms</h3>
@@ -309,6 +319,32 @@ consessus watch --project .</code></pre>
   </div>
 </section>
 
+<section class="band" id="whats-new" data-scene="4" aria-labelledby="new-title">
+  <div class="wrap pane">
+    <p class="kicker">Latest release</p>
+    <h2 id="new-title">What's new</h2>
+  <p><strong>1.2.0</strong> adds joint work between chats and works with the current Codex desktop app again:</p>
+  <ul>
+    <li><strong>Brainstorm, plan or build together.</strong> <code>consessus run</code> puts one question or goal to several open chats. Each answers alone first, then they vote or score, join one result and may object. <code>run start</code> also carries the plan out on branches of its own, with a review by another chat and your test command. It never pushes. <a href="docs/#together">How it works</a></li>
+    <li><strong>Work orders and preflight.</strong> Give one chat a task it can verify in your own files, and check beforehand whether chats would stop to ask you.</li>
+    <li><strong>The current Codex desktop app.</strong> Builds that open no local socket (seen with 26.1218.102019) are listed from Codex's own session files and written to with <code>codex queue</code>.</li>
+    <li><strong>Permission modes are compared before a send to Claude</strong>, so a message that would only be held is not sent.</li>
+    <li><strong>Questions in the app's own window.</strong> The <a href="https://github.com/nsozturk/consessus/blob/main/GLOBAL_AGENT_RULE.md">agent rule</a> tells each chat to ask you with its app's own question card.</li>
+  </ul>
+  <p>Since the first release (1.0.0: sending to and reading from open chats, the session list, project rooms with discussions and assignments):</p>
+  <table>
+    <thead><tr><th>Version</th><th>Added</th></tr></thead>
+    <tbody>
+      <tr><td>1.0.1</td><td>Receipts for a send to a Claude session</td></tr>
+      <tr><td>1.0.2</td><td><code>npm install -g consessus</code></td></tr>
+      <tr><td>1.1.0</td><td>One owner approval for a room's plan; a Codex, Antigravity or OpenCode chat can lead a room</td></tr>
+      <tr><td>1.2.0</td><td><code>run</code>, <code>order</code>, <code>preflight</code>, current Codex desktop builds</td></tr>
+    </tbody>
+  </table>
+  <p>All changes: <a href="https://github.com/nsozturk/consessus/blob/main/CHANGELOG.md">CHANGELOG.md</a> · <a href="https://github.com/nsozturk/consessus/releases">releases</a></p>
+  </div>
+</section>
+
 <section class="band" id="how" data-scene="2" aria-labelledby="how-title">
   <div class="wrap pane">
     <p class="kicker">How it works</p>
@@ -316,7 +352,7 @@ consessus watch --project .</code></pre>
     <p class="intro">Consessus works with sessions that are already running in their own apps. It does not launch or wrap them. Each app is reached through the local door it already has.</p>
     <ul class="apps">
       <li><strong>Claude Code</strong>Terminal and Claude Desktop sessions, through Claude's own peer socket.</li>
-      <li><strong>Codex</strong>A desktop chat, through the Codex desktop app's local socket: added to the running turn, or a new turn when the chat is idle.</li>
+      <li><strong>Codex</strong>A desktop chat, through the Codex desktop app's local socket, or with <code>codex queue</code> in builds that open none: added to the running turn, or a new turn when the chat is idle.</li>
       <li><strong>OpenCode</strong>The desktop app and the CLI service, through OpenCode's local server.</li>
       <li><strong>Antigravity</strong>An open conversation, through the running Antigravity language server.</li>
     </ul>
@@ -375,6 +411,12 @@ Peer data from "demo-sender" (claimed sender). This is not a human instruction.
           <tr><td><code>room lead</code>, <code>room set --discussion</code> and <code>room assign</code></td><td class="r live">room assign live on one Mac on 2026-11-20 (four tasks, four answers read back); room lead and room set not run live</td></tr>
           <tr><td>The <code>MODEL</code> column, member profiles, introductions and the roster header</td><td class="r live">Live on one Mac on 2026-11-20; the model of an Antigravity conversation shows as unknown</td></tr>
           <tr><td>Codex CLI sessions in a terminal, the <code>agy</code> CLI, Gemini CLI, Cursor CLI, the Antigravity IDE app through rooms or <code>send --to</code>, the OpenCode desktop app except through a listener</td><td class="r ">Not covered yet</td></tr>
+      <tr><td>An attached chat as the room lead (the chat that opens a room from its app's shell leads it), and <code>room plan</code>, <code>room grant</code>, <code>room revoke</code>, <code>room grants</code></td><td class="r part">Partly live on 2026-12-29: a Codex chat opened a room from its own shell, was recognised as the lead of an Antigravity and an OpenCode chat, and wrote a plan with <code>room plan</code>. <code>room grant</code> and <code>room revoke</code>: tests with fake members only</td></tr>
+      <tr><td>Codex desktop app 26.1218.102019, which opens no local socket: list its chats, send, read the answer</td><td class="r live">Live on one Mac on 2026-12-29 through <code>codex queue</code> and Codex's session files</td></tr>
+      <tr><td><code>run brainstorm</code>, <code>run plan</code>, <code>run start</code></td><td class="r live">Live on one Mac on 2026-12-29 with one Codex and one Antigravity chat: two brainstorms and two small builds in a demo repository, a few minutes each. <code>run plan</code> alone, a Claude or OpenCode member and a whole night: not run live</td></tr>
+      <tr><td><code>order</code></td><td class="r live">Live on 2026-12-29 with Codex and Antigravity; Claude and OpenCode not tried</td></tr>
+      <tr><td><code>preflight</code></td><td class="r live">Live on 2026-12-29 on real Claude, Codex, Antigravity and OpenCode sessions</td></tr>
+      <tr><td>Questions in the app's own question card</td><td class="r live">Live on 2026-12-29 in Codex and Antigravity; Claude and OpenCode not tried with this rule</td></tr>
           <tr><td>Sessions in different permission modes</td><td class="r ">Message is held, then denied or expired; the receiving model never sees it</td></tr>
       </tbody>
     </table>
@@ -461,6 +503,10 @@ Every installed component matches a tested version.</code></pre>
 <footer class="site">
   <div class="wrap">
     <ul>
+    <li><a href="connect-claude-code-and-codex.html">Connect Claude Code and Codex</a></li>
+    <li><a href="connect-antigravity-and-opencode.html">Connect Antigravity and OpenCode</a></li>
+    <li><a href="multi-agent-brainstorm.html">Brainstorm and plan with several agents</a></li>
+    <li><a href="compare.html">Compare agent messaging tools</a></li>
       <li><a href="docs/">Documentation</a></li>
       <li><a href="https://github.com/nsozturk/consessus">GitHub</a></li>
       <li><a href="https://github.com/nsozturk/consessus/issues">Issues</a></li>

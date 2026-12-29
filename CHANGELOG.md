@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.2.0 (2026-12-29)
 
 ### Added
 
@@ -12,9 +12,11 @@
 - **A send to a Claude session compares the two permission modes first.** When they differ, the Claude app would hold the message, so nothing is sent and the error says what the owner can change in which app. `--allow-hold` sends it anyway, for the owner to approve there. Consessus still never changes a mode and never rewrites a declared one.
 - An Antigravity chat no longer needs `--from-mode`: its own preset is read, and a declaration that contradicts it is refused.
 - `consessus sessions`, run from an Antigravity chat, says how many Claude sessions match that chat's mode.
+- **Guides on the website** for the questions people search: connecting Claude Code and Codex, Antigravity and OpenCode, brainstorming with several agents, and a comparison with similar tools.
 
 ### Fixed
 
+- **Codex desktop builds that open no local socket work again** (seen with 26.1218.102019; 26.1117.41037 was the first one). Their chats, and those of the VS Code extension, are listed from Codex's own session files and written to with `codex queue`. A busy chat shows the message as a Queue/Steer card. The Codex relay still needs a build with the socket.
 - The permission mode of a Claude session whose last prompt lies more than 2 MB before the end of its transcript was shown as `-`.
 - A long Codex chat that Codex splits over several rollout files (`rollout-…-<chat id>_<segment id>.jsonl`) was missing from `consessus sessions` and could not be written to. It is listed again, and a reply is read from the file written last.
 - A Codex chat opened days ago but used in the last 12 hours was missing from the list. Every rollout folder is looked at now, not only the last days.

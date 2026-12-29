@@ -1,0 +1,123 @@
+<!doctype html>
+<!-- Written by scripts/build-guides.mjs; edit that file, not this one. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Multi-Agent Bridge, agmsg, Open Agent Bridge and Consessus</title>
+<meta name="description" content="Tools that let Claude Code, Codex, OpenCode and Antigravity message each other, compared: what they reach, what they install, systems, and when to pick which.">
+<link rel="canonical" href="https://nsozturk.github.io/consessus/compare.html">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23090d16'/%3E%3Cpath d='M22 11a8 8 0 1 0 0 10' fill='none' stroke='%23c9a45c' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Consessus">
+<meta property="og:title" content="Multi-Agent Bridge, agmsg, Open Agent Bridge and Consessus">
+<meta property="og:description" content="Tools that let Claude Code, Codex, OpenCode and Antigravity message each other, compared: what they reach, what they install, systems, and when to pick which.">
+<meta property="og:url" content="https://nsozturk.github.io/consessus/compare.html">
+<meta property="og:image" content="https://nsozturk.github.io/consessus/assets/site/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="assets/site/site.css">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "Consessus",
+      "item": "https://nsozturk.github.io/consessus/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Compare agent messaging tools",
+      "item": "https://nsozturk.github.io/consessus/compare.html"
+    }
+  ]
+}
+</script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+    {
+      "@type": "Question",
+      "name": "What is the difference between an agent bridge and an agent orchestrator?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "A bridge connects chats that are already running. An orchestrator starts agents itself and hands them work. Consessus is a bridge; its runs also hand out work, but only to chats you already have open."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Does Claude Code have this built in?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Claude Code can message your other Claude Code sessions. That feature does not cover Codex, OpenCode or Antigravity."
+      }
+    }
+  ]
+}
+</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <a class="brand" href="./">Consessus</a>
+  <span class="ver">v1.2.0</span>
+  <span class="spacer"></span>
+  <nav aria-label="Site">
+    <a href="docs/">Docs</a>
+    <a href="https://github.com/nsozturk/consessus">GitHub</a>
+  </nav>
+</header>
+<main id="main" class="docs guide">
+<nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="./">Consessus</a></li><li aria-current="page">Compare agent messaging tools</li></ol></nav>
+<h1>Multi-Agent Bridge, agmsg, Open Agent Bridge and Consessus</h1>
+<p class="lead">Several projects connect AI coding agents. They differ mostly in what they reach (desktop chats or terminals) and in what you install.</p>
+<p>The statements about other projects are from their own READMEs, read on 2026-12-29. None of them was installed or tested for this page. Projects change, so check the links.</p>
+<table>
+  <thead><tr><th>Project</th><th>Reaches</th><th>Set up in the agents</th><th>Systems</th></tr></thead>
+  <tbody>
+    <tr><td><strong>Consessus</strong></td><td>Claude Code and Claude Desktop, Codex desktop, Antigravity app, OpenCode CLI service</td><td>Nothing</td><td>macOS</td></tr>
+    <tr><td><a href="https://github.com/KeeVeeG/multi-agent-bridge">Multi-Agent Bridge</a></td><td>Desktop apps, IDEs and CLIs of the same four; on macOS, Codex through a configured SSH host</td><td>An installer adds an MCP bridge; the apps are restarted</td><td>Windows, macOS</td></tr>
+    <tr><td><a href="https://github.com/kevinArgueta96/open-agent-bridge">Open Agent Bridge</a></td><td>Claude Code, Codex, OpenCode, pi and the <code>agy</code> CLI, also across machines</td><td>MCP server or plugin per client</td><td>See its README</td></tr>
+    <tr><td><a href="https://github.com/fujibee/agmsg">agmsg</a></td><td>Claude Code, Codex, Gemini, Copilot, Antigravity, OpenCode, Hermes</td><td>A skill in each agent; messages are kept in SQLite</td><td>macOS, Linux, Windows</td></tr>
+  </tbody>
+</table>
+<h2>Pick Consessus when</h2>
+<ul>
+  <li>your chats are already open in the desktop apps and you do not want to install anything inside them;</li>
+  <li>you want to send and read the answer in one command;</li>
+  <li>you want discussions, votes or joint plans that end by themselves.</li>
+</ul>
+<h2>Pick another tool when</h2>
+<ul>
+  <li>you use Windows or Linux: Multi-Agent Bridge or agmsg;</li>
+  <li>you work with Codex CLI or <code>agy</code> in a terminal: Open Agent Bridge or agmsg;</li>
+  <li>your agents run on several machines: Open Agent Bridge;</li>
+  <li>you want a message history you can search later: agmsg.</li>
+</ul>
+<p>More projects are listed under <a href="docs/#alternatives">Alternatives</a> in the docs.</p>
+<h2>Questions</h2>
+<h3>What is the difference between an agent bridge and an agent orchestrator?</h3>
+<p>A bridge connects chats that are already running. An orchestrator starts agents itself and hands them work. Consessus is a bridge; its runs also hand out work, but only to chats you already have open.</p>
+<h3>Does Claude Code have this built in?</h3>
+<p>Claude Code can message your other Claude Code sessions. That feature does not cover Codex, OpenCode or Antigravity.</p>
+<h2>More guides</h2>
+<ul>
+  <li><a href="connect-claude-code-and-codex.html">Connect Claude Code and Codex</a></li>
+  <li><a href="connect-antigravity-and-opencode.html">Connect Antigravity and OpenCode</a></li>
+  <li><a href="multi-agent-brainstorm.html">Brainstorm and plan with several agents</a></li>
+  <li><a href="docs/">Full documentation</a></li>
+</ul>
+<footer class="site">
+  <p>Updated 2026-12-29. MIT license. Independent project; Claude, Anthropic, Codex, OpenAI, OpenCode, Antigravity and Google names are used for identification only, without endorsement.</p>
+</footer>
+</main>
+</body>
+</html>

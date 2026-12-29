@@ -378,3 +378,6 @@ html:has(dialog.lb[open]) { overflow: hidden; }
   html { scroll-behavior: auto; }
   * { transition: none !important; animation: none !important; }
 }
+
+/* Guide pages: one reading column, no sidebar. */
+.docs.guide { max-width: 820px; margin: 0 auto; }

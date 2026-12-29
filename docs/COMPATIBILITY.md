@@ -24,6 +24,10 @@ these and marks the ones that differ. Please include its output when you report 
 | Antigravity app | 2.33.0 |
 | Antigravity IDE app | 2.6.0 |
 
+### Newer versions used on 2026-12-29
+
+What the tables below mark with that date ran with: macOS 27.2.1, Codex desktop app 26.1218.102019 with Codex CLI 0.177.3, Antigravity app 2.43.1, OpenCode CLI 2.3.2, Claude Code CLI 2.1.329. Only the rows with that date were run again; `consessus doctor` still compares with the table above.
+
 ### A newer app version that breaks a channel
 
 - **ChatGPT / Codex desktop app 26.1117.41037 (seen on 2026-11-21).** This build opens no local IPC socket, so Consessus cannot list or write to Codex desktop chats: `consessus sessions` says Codex is not available. With 26.1111.71025 installed again on the same Mac the socket was back.
@@ -101,9 +105,14 @@ touching the receiving app. The project room rows say what was observed.
 | Project room with the `--require-approval` gate | Live earlier with two terminal Claude sessions | Room listener over Claude's peer socket; approval in an operator terminal |
 | `room discuss`, turn mode and free mode, with Codex, Antigravity and OpenCode CLI chats and Claude sessions as speakers | Turn mode live on one Mac on 2026-11-20 with a Claude Code session, a Codex chat, an Antigravity conversation and an OpenCode CLI session as speakers; free mode not run live | One command delivers to each speaker (an attached chat through its app, a Claude session over its socket) and reads the answer from that member's own session |
 | `room lead`, `room set --discussion` and `room assign` | room assign live on one Mac on 2026-11-20 (four tasks, four answers read back); room lead and room set not run live | The lead and the setting are stored in the room file and checked on every read; an assignment is one delivery per named member, read back the same way as a discussion turn |
-| An attached chat as the room lead (since 1.1.0; the chat that opens a room from its app's shell leads it) | Tests with fake members only; not run live inside Codex, Antigravity or OpenCode. The chat-id variable was seen in live shells of Antigravity and OpenCode on one Mac on 2026-11-21 and held a chat id; for Codex only its name was found in the app's binary | A command acts as the chat when the signed app it runs under (codesign) and that app's chat-id variable (`CODEX_THREAD_ID`, `ANTIGRAVITY_CONVERSATION_ID`, `OPENCODE_SESSION_ID`) name a current attached member |
-| `room plan`, `room grant`, `room revoke`, `room grants` (since 1.1.0) | Tests with fake members only; not run against the real apps | Plans and approvals stored in the owner-only room file; the state is worked out on every read |
+| An attached chat as the room lead (since 1.1.0; the chat that opens a room from its app's shell leads it) | Partly live on 2026-12-29: a Codex chat opened a room from its own shell and was recognised as its lead. Antigravity and OpenCode as lead: tests with fake members only | A command acts as the chat when the signed app it runs under (codesign) and that app's chat-id variable (`CODEX_THREAD_ID`, `ANTIGRAVITY_CONVERSATION_ID`, `OPENCODE_SESSION_ID`) name a current attached member |
+| `room plan`, `room grant`, `room revoke`, `room grants` (since 1.1.0) | `room plan` and `room grants` live on 2026-12-29 with a Codex lead; `room grant` and `room revoke`: tests with fake members only | Plans and approvals stored in the owner-only room file; the state is worked out on every read |
 | The `MODEL` column, member profiles, introductions and the roster header | Live on one Mac on 2026-11-20; the model of an Antigravity conversation shows as unknown | Read-only, bounded reads of each app's own record |
+| Codex desktop app 26.1218.102019, which opens no local socket: list its chats, send, read the answer | Live on one Mac on 2026-12-29 through `codex queue` and Codex's session files | The chat's session file for the list and the answer, `codex queue` for the message |
+| `run brainstorm`, `run plan`, `run start` | Live on one Mac on 2026-12-29 with one Codex and one Antigravity chat: two brainstorms and two small builds in a demo repository, a few minutes each. `run plan` alone, a Claude or OpenCode member and a whole night: not run live | Each question and task is a work order; a detached program counts, tests and merges |
+| `order` | Live on 2026-12-29 with Codex and Antigravity; Claude and OpenCode not tried | An owner-only record; the chat reads it with `order show` |
+| `preflight` | Live on 2026-12-29 on real Claude, Codex, Antigravity and OpenCode sessions | The mode each app stores, and plan usage through CodexBar |
+| Questions in the app's own question card | Live on 2026-12-29 in Codex and Antigravity; Claude and OpenCode not tried with this rule | The app's own tool (`request_user_input_async`, `ask_question`), asked for by the agent rule |
 | Sessions in different permission modes | Message is held, then denied or expired; the receiving model never sees it | Claude's own safeguard |
 
 ## Not covered yet

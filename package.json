@@ -1,6 +1,6 @@
 {
   "name": "consessus",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Consessus is a free, open-source CLI for macOS that lets Claude Code, Codex, OpenCode and Antigravity sessions on the same machine message each other and share project rooms.",
   "type": "module",
   "main": "./src/index.mjs",
@@ -46,7 +46,13 @@
     "local-ipc",
     "unix-domain-socket",
     "macos",
-    "cli"
+    "cli",
+    "claude-desktop",
+    "codex-desktop",
+    "google-antigravity",
+    "agent-bridge",
+    "agent-orchestration",
+    "consensus"
   ],
   "author": "nsozturk",
   "license": "MIT",
