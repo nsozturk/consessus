@@ -5,6 +5,8 @@ import os from "node:os";
 import path from "node:path";
 import { MAX_ORDER_CHARS, openOrders, orderCaller, orderMessage } from "../src/orders.mjs";
 
+// A trial run in the same shell may have renamed the command.
+delete process.env.CONSESSUS_COMMAND;
 const HOUR = 3600_000, by = "claude:session-1", to = { app: "codex", id: "thread-1" };
 function fixture(t) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "consessus-orders-"));

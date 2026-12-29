@@ -761,34 +761,54 @@ consessus preflight --project .
 - Plan usage is read for Claude and Codex with the [CodexBar](https://github.com/steipete/CodexBar) command `codexbar`, from the app's own CLI login. If your chats run on another account than that login, the number is not theirs. The Claude reading takes about 12 seconds. Antigravity and OpenCode usage is `unknown`; unknown is never treated as unused, and a `--limit` on it blocks because it could not be kept.
 - The exit code is 0 when at least two chats were checked and all can work without you, else 1.
 
-### Runs: working towards a goal without you
+### Runs: thinking and working together
 
-A run takes a goal of yours and lets two or more open chats work on it while you are away. The chats write and review; a plain program, not a model, hands out the work, tests it and merges it.
+A run gives two or more open chats one question or goal. The chats do the thinking; a plain program, not a model, asks, counts, tests and merges. There are three kinds:
+
+| Command | What you get | Changes files |
+|---|---|---|
+| `run brainstorm` | Ideas made without seeing each other, then built on, scored and joined into one result | no |
+| `run plan` | One joint plan, with the objections that stayed | no |
+| `run start` | The plan carried out on a branch of its own | only there |
 
 ```bash
-consessus run start --repo . --goal goal.md --lead codex:<id> --with claude:<id>,antigravity:<id> \
-  --check 'npm test' --limit claude=60,codex=80 --hours 8 --from-mode bypass
+consessus run brainstorm --goal 'How could the first start of the app take half as long?' \
+  --consensus --with codex:<id>,antigravity:<id>
+consessus run plan --goal goal.md --lead codex:<id> --with antigravity:<id>
+consessus run start --repo . --goal goal.md --plan r-01234567 --check 'npm test' \
+  --lead codex:<id> --with claude:<id>,antigravity:<id> --limit claude=60,codex=80 --from-mode bypass
 consessus run status r-01234567
-consessus run stop r-01234567
 ```
 
-1. **Plan.** The lead chat splits the goal into tasks that do not depend on each other. If it gives no usable plan twice, another chat is asked.
-2. **Work.** Each chat gets one task at a time, on a branch and in a folder of its own next to your repository.
-3. **Test.** A chat saying "done" only starts the check. There must be a new commit and no loose files, and the run itself runs your `--check` command there.
-4. **Review.** A chat that did not write the task reads the commit. A rejected task goes back once with the reason, then it is parked for you.
-5. **Merge.** Accepted work is merged and tested again before the run's own branch `consessus/<run>/night` moves to it.
+**The result comes back to where you asked.** A run started from a Codex, Antigravity or OpenCode chat sends its report to that chat, which shows it to you. A Claude chat (and your terminal) waits for it with `consessus run wait <id>`, because the Claude app holds messages from outside whose mode differs. The report is always at `~/.consessus/runs/<id>/report.md`.
+
+**Who decides.** With `--lead` one chat writes the joint draft. With `--consensus` the chats vote on the proposals first: more than half wins; without a majority they vote once more knowing the reasons, and then the smallest of the leading plans is taken. Votes are counted by the program, authors are not named.
+
+How a joint result is made:
+
+1. **Alone.** Every chat answers without seeing the others. They are told to use no skill, so that the answers differ; `--skills` lets each use one of its choice.
+2. **Together.** They choose between the proposals (`--consensus`), or build on and score the ideas (brainstorm).
+3. **One draft**, joined from all contributions. The others agree or object, and the draft is changed once. Objections that stay are in the report.
+
+How `run start` goes on from there:
+
+4. **Work.** Each chat gets one task at a time, on a branch and in a folder of its own next to your repository. A chat saying "done" only starts a check: there must be a new commit and no loose files, and the run itself runs `--check`.
+5. **Review.** A chat that did not write the task reads the commit. A rejected task goes back once with the reason, then it is parked for you.
+6. **Merge.** Accepted work is merged and tested again before the run's own branch `consessus/<run>/night` moves to it.
+7. **Is the goal reached?** All chats answer without seeing each other. All yes: the run ends. A no counts only with something concrete and how it was seen; that becomes new work. The run also ends after three votes, after two votes without anything merged in between, or when only known gaps are named again.
 
 What keeps it in bounds:
 
-- **Your approval is one record**: goal, chats, repository, check command, limits and end time (8 hours unless told otherwise, 24 at most). It is made from your terminal or by a chat you asked. Each task names who wrote its text, and `run stop` or the end time closes every open task at once.
+- **Your approval is one record**: goal, chats, folder, check command, limits and end time (8 hours for `run start`, 2 for the others, 24 at most). It is made from your terminal or by a chat you asked. Each task names who wrote its text, and `run stop` or the end time closes every open task at once.
 - **Nothing leaves your Mac.** Your own branch is never touched. Chats are told that a push is not allowed even if a task names it; the run cannot physically prevent one, but it stops when it sees one of its branches on a remote, or when the commit or branch of your own checkout changed.
 - **Plan usage.** A chat at its limit takes no more work and the others go on; with fewer than two left the run ends. Without `--limit`, Claude and Codex stop at 90%. A limit that cannot be read three times in a row counts as reached. Antigravity and OpenCode usage cannot be read, so only the end time bounds them.
-- **It starts only when `consessus preflight` passes**, so a chat that would stop to ask you is refused at the start.
+- **`--until-empty`** goes on until the plan is used up, for 24 hours at most. It must never cost extra: it does not start when Codex has paid credits, and for apps where that cannot be read (Claude, Antigravity, OpenCode) you state with `--paid-off <app>,...` that extra usage is off.
+- **`run start` begins only when `consessus preflight` passes**, so a chat that would stop to ask you is refused. The other two kinds accept such chats, since you are there to answer.
 - **`--check` runs code the chats wrote**, with your account's rights, as you would when testing it yourself.
 - After a crash or restart, `run resume` goes on from the saved state. An order that a chat did not open within 3 minutes is sent once more (an app can accept a message and lose it); it is the same order, so the task is done once. The Mac is kept awake while the run lives (`caffeinate`), except with the lid closed.
 - Folders and branches stay for you to look at; nothing is cleaned up.
 
-Not there yet: planning together, voting on whether the goal is reached, running until the quota is empty. A run ends when every task of its plan is merged or parked. Claude chats need `--from-mode`, which is yours to state; a run with a Claude or an OpenCode member has not been tried. Tried on 2026-12-29 with one Codex and one Antigravity chat in a small demo repository: two tasks planned, written, reviewed by each other and merged in 90 seconds, and a run that went on after its process was killed.
+Tried on 2026-12-29 with one Codex and one Antigravity chat: a brainstorm started from the Codex chat whose result came back to it, and small runs in a demo repository, one of them without a lead that ended by a joint vote. A run with a Claude or an OpenCode member, and a whole night, have not been tried.
 
 ### Room discussions
 

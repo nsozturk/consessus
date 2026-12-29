@@ -6,11 +6,13 @@ import { stateHome } from "./home.mjs";
 // What the owner approved for one unattended run: the goal, who works, where, and until when. Tasks written by a
 // model during the run borrow their authority from this record and end with it (see orders.mjs).
 export const MAX_RUN_MS = 24 * 3600_000, MAX_GOAL_CHARS = 3000;
+// "plan" and "brainstorm" end with a joint result and change nothing.
+export const RUN_KINDS = ["build", "plan", "brainstorm"];
 const RUN_ID = /^r-[0-9a-f]{8}$/;
 const nonempty = value => typeof value === "string" && value.length > 0;
 const isRun = run => run !== null && typeof run === "object" && RUN_ID.test(run.id) && nonempty(run.goal) && nonempty(run.by)
   && [run.ts, run.until].every(time => Number.isFinite(Date.parse(time))) && nonempty(run.repo) && path.isAbsolute(run.repo)
-  && nonempty(run.night) && nonempty(run.workspace) && nonempty(run.check) && Array.isArray(run.members) && run.members.length >= 2
+  && nonempty(run.night) && nonempty(run.workspace) && (run.kind === undefined || RUN_KINDS.includes(run.kind)) && ((run.kind ?? "build") !== "build" || nonempty(run.check)) && Array.isArray(run.members) && run.members.length >= 2
   && run.members.every(member => nonempty(member?.app) && nonempty(member.id)) && (run.ended === undefined || nonempty(run.ended.reason));
 
 export function runState(run, at = Date.now()) {

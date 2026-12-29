@@ -73,7 +73,7 @@ ${BOLD}COMMANDS:${RESET}
   ${CYAN}room${RESET} <command>                       Open a project room, join, approve, send, discuss, assign tasks, or set its lead
   ${CYAN}order${RESET} <app>:<id> --message <task>     Give a chat a task of yours that it may do without asking you again
   ${CYAN}preflight${RESET} <app>:<id> ...               Can these chats work without you? Checks permission modes and plan usage
-  ${CYAN}run${RESET} start|status|stop|resume            Let chats work towards a goal without you: plan, work, review, merge
+  ${CYAN}run${RESET} brainstorm|plan|start|status|...     Let chats brainstorm, plan or work towards a goal together
   ${CYAN}rename${RESET} --to <target> --name <name>    Live-rename a running session's title
 
 ${BOLD}OPTIONS:${RESET}
@@ -137,12 +137,16 @@ ${BOLD}OPTIONS:${RESET}
     --json                             Exit code 0 when all can work without you, else 1. Changes nothing
 
   ${GREEN}run:${RESET}
-    start --repo <dir> --goal <file> --lead <app>:<id> --with <app>:<id>[,...] --check '<command>'
-          [--limit claude=60,codex=80] [--hours <n>] [--tasks <n>] [--from-mode bypass]
-                              The lead plans, the chats work on branches of their own, another chat reviews, and the
-                              run tests with --check and merges into its own branch. Never pushes. 8 hours unless
-                              told otherwise, 24 at most; stops a chat at 90% of its plan without --limit
-    status <id> | stop <id> | resume <id>
+    brainstorm --goal <file or text> (--lead <app>:<id> | --consensus) --with <app>:<id>[,...] [--skills]
+                              Ideas written without seeing each other, then built on, scored and joined
+    plan       (the same options)
+                              A joint plan for you to read. Neither changes a file
+    start --repo <dir> --check '<command>' (the same options) [--plan <id of a run plan>]
+          [--limit claude=60,codex=80 | --until-empty [--paid-off claude,antigravity]]
+                              Plan together, work on branches of their own, review each other, vote on whether the
+                              goal is reached. Tests with --check, merges into its own branch, never pushes. 8 hours
+                              unless --hours says otherwise, 24 at most; at 90% of its plan a chat stops
+    status <id> | wait <id> | stop <id> | resume <id>
 
   ${GREEN}wait:${RESET}
     --name <name>             Peer inbox name

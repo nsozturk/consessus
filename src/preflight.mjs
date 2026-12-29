@@ -33,7 +33,9 @@ export async function readUsage(app, { run = codexbar } = {}) {
       ...(Number.isFinite(Date.parse(limit.resetsAt)) ? { resetsAt: limit.resetsAt } : {}) }));
   // No number is not zero: a member whose usage was not read must never look fresh.
   if (row?.error || !windows.length) return unknown(`CodexBar could not read ${app}'s usage`);
-  return { known: true, used: Math.max(...windows.map(limit => limit.used)), windows };
+  // Paid use beyond the plan. Only Codex's credits can be read here; undefined means nobody knows.
+  const paid = app === "codex" && row.credits?.balanceReadSucceeded === true && Number.isFinite(row.credits.remaining) ? row.credits.remaining > 0 : undefined;
+  return { known: true, ...(paid === undefined ? {} : { paid }), used: Math.max(...windows.map(limit => limit.used)), windows };
 }
 
 export function parseLimits(text) {
@@ -48,9 +50,10 @@ export function parseLimits(text) {
   return limits;
 }
 
-function judge(session, usage, limit) {
+function judge(session, usage, limit, attended) {
   const blockers = [], notes = [];
   if (session.status === "listener") blockers.push("this is a Consessus mailbox, not a chat that can work");
+  else if (attended && session.asks !== "never") notes.push(`it runs in ${session.mode} and may wait for you`);
   else if (session.asks === "unknown") blockers.push(`its permission mode could not be read. ${modeHint(session.app)}`);
   else if (session.asks !== "never") blockers.push(`it runs in ${session.mode} and may stop to ask you. ${modeHint(session.app)}`);
   if (!usage.known) {
@@ -64,12 +67,22 @@ function judge(session, usage, limit) {
   return { app: session.app, id: session.id, path: session.path ?? null, ready: !blockers.length, mode: session.mode, asks: session.asks, usage, ...(limit === undefined ? {} : { limit }), blockers, notes };
 }
 
-export async function preflight(sessions, { limits = {}, usageOf = readUsage } = {}) {
+// Running "until the plan is empty" is only allowed where going on cannot start to cost money.
+export function paidProblems(members, declaredOff = []) {
+  return [...new Set(members.map(member => member.app))].flatMap(app => {
+    const { paid } = members.find(member => member.app === app).usage;
+    if (paid === true) return [`${app} has paid credits left, so it would go on at your cost when the plan is empty`];
+    return paid === false || declaredOff.includes(app) ? [] : [`whether ${app} goes on at extra cost when its plan is empty cannot be read. Look in that app; if extra usage is off, add it to --paid-off`];
+  });
+}
+
+// `attended`: the owner is there to answer a permission prompt, so a chat that asks is no obstacle.
+export async function preflight(sessions, { limits = {}, usageOf = readUsage, attended = false } = {}) {
   const members = [...new Map(sessions.map(session => [`${session.app}:${session.id}`, session])).values()];
   const apps = [...new Set(members.map(session => session.app))];
   for (const app of Object.keys(limits)) if (!apps.includes(app)) throw new Error(`--limit names ${app}, but no ${app} chat is checked`);
   const usage = new Map(await Promise.all(apps.map(async app => [app, await usageOf(app)])));
-  const checked = members.map(session => judge(session, usage.get(session.app), limits[session.app]));
+  const checked = members.map(session => judge(session, usage.get(session.app), limits[session.app], attended));
   const readyCnt = checked.filter(member => member.ready).length;
   return { ready: checked.length >= 2 && readyCnt === checked.length, readyCnt, members: checked };
 }

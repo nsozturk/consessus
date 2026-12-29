@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { APPROVE, ENV, LEAD, SECOND, THIRD, fixture, git, plan, statesOf } from "./run-fixture.mjs";
-import { MINUTES, formatRunReport, parsePlan, parseVerdict } from "../src/run-loop.mjs";
+import { MINUTES, formatRunReport, parseVerdict } from "../src/run-loop.mjs";
 
 test("the lead plans, every task is reviewed by the other chat, tested and merged, and the owner's checkout is untouched", async t => {
   const run = fixture(t), before = git(run.repo, "rev-parse", "main");
@@ -17,7 +17,7 @@ test("the lead plans, every task is reviewed by the other chat, tested and merge
 
 test("a task order says whose words it is, keeps a push forbidden, and closes with the run", async t => {
   const run = fixture(t, { act: { work: () => undefined } }), loop = await run.start();
-  for (let turn = 0; turn < 3; turn++) { await loop.step(); await run.answer(); }
+  while (!run.sent.some(entry => entry.kind === "work")) { await loop.step(); await run.answer(); }
   const work = run.sent.find(entry => entry.kind === "work"), env = { [ENV.codex]: "lead", [ENV.antigravity]: "second" };
   const shown = run.orders.show(work.id, env);
   assert.deepEqual([shown.state, shown.taskWrittenBy, shown.partOfRun, shown.runGoal], ["open", "codex:lead", run.run.id, "the goal"]);
@@ -26,7 +26,7 @@ test("a task order says whose words it is, keeps a push forbidden, and closes wi
   assert.equal(run.orders.show(work.id, env).state, "expired");
   assert.throws(() => run.orders.report(work.id, shown.to, "done"), /no longer open/);
   assert.equal(await loop.step(), true);
-  assert.match(loop.state().reason, /run record ended/);
+  assert.match(loop.state().reason, /it was stopped/);
 });
 
 test("only the chat an order is for reports on it, and only once", async t => {
@@ -87,7 +87,7 @@ test("two tasks that pass alone but fail together: the merge is tested before th
 
 test("a plan or review nobody can read does not hang the run", async t => {
   const noPlan = fixture(t, { tasks: "I would start with the parser." });
-  assert.match((await noPlan.drive(await noPlan.start())).reason, /usable plan/);
+  assert.match((await noPlan.drive(await noPlan.start())).reason, /usable proposal/);
   const noReview = fixture(t, { tasks: plan("one.txt"), act: { review: () => "looks good to me" } });
   const state = await noReview.drive(await noReview.start());
   assert.deepEqual(statesOf(state), ["parked"]);
@@ -145,7 +145,7 @@ test("a chat at its plan limit takes no more work; two others go on, one alone d
 });
 
 test("a limit that can no longer be read is not taken as room to go on", async t => {
-  const run = fixture(t, { limits: { codex: 90 }, act: { plan: () => undefined } }), loop = await run.start();
+  const run = fixture(t, { limits: { codex: 90 }, act: { propose: () => undefined } }), loop = await run.start();
   for (let turn = 0; turn < 3; turn++) { await loop.step(); run.time.now += 10 * 60_000 / 2.1; if (turn < 2) run.time.now += 6 * 60_000; }
   run.time.now += 10 * 60_000;
   await loop.step();
@@ -173,9 +173,7 @@ test("a pushed branch or a moved checkout stops the run", async t => {
   assert.match(second.state().reason, /your own checkout/);
 });
 
-test("plans and verdicts are read strictly", () => {
-  assert.equal(parsePlan("```json\n" + plan("a") + "\n```", 5).length, 1);
-  for (const bad of ["", "[]", plan("a", "b", "c"), '[{"title":"x"}]', '[{"title":"","task":"y"}]', '{"title":"x","task":"y"}', `[{"title":"${"x".repeat(121)}","task":"y"}]`]) assert.equal(parsePlan(bad, 2), undefined);
+test("a verdict is read strictly", () => {
   assert.equal(parseVerdict('{"verdict":"approve"}').approved, true);
   for (const bad of ["approve", '{"verdict":"APPROVED"}', '{"verdict":true}', ""]) assert.equal(parseVerdict(bad), undefined);
 });

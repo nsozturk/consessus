@@ -4,14 +4,15 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { readPrivateJson, writePrivateJson } from "./private-json.mjs";
 import { commandName } from "./orders.mjs";
-import { runState } from "./run-record.mjs";
+import { COUNCIL, MAX_IDLE_VOTES, MAX_VOTES, councilTexts, formatEntries, formatProposals, parseChoice, parsePosition, parseProposal, parseScores, parseVote, rankIdeas, tally, titleKey } from "./run-council.mjs";
 import { plainText } from "./sessions.mjs";
 
-// One unattended run: the lead chat splits the owner's goal into tasks, each member works on its own branch, another
-// member reviews, and this program (never a model) tests and merges. Every step is on disk before it is taken, so the
+// One unattended run: the chats plan together, each works on its own branch, another one reviews, this program (never a
+// model) tests and merges, and all vote on whether the goal is reached. A "plan" or "brainstorm" run stops at the joint
+// result and changes nothing. Every step is on disk before it is taken, so the
 // same command goes on after a crash. A model's report starts a check; it is never itself the proof.
 const exec = promisify(execFile);
-export const MINUTES = { plan: 15, work: 45, review: 20, seen: 3 };
+export const MINUTES = { propose: 15, choose: 10, score: 10, draft: 15, agree: 10, work: 45, review: 20, vote: 20, seen: 3 };
 const MAX_ATTEMPTS = 2, MAX_SEND_FAILURES = 2, USAGE_EVERY_MS = 10 * 60_000, MAX_USAGE_MISSES = 3, CHECK_MS = 20 * 60_000;
 
 export const runGit = async (directory, ...args) => (await exec("git", ["-C", directory, ...args], { maxBuffer: 16 * 1024 * 1024 })).stdout.trim();
@@ -22,26 +23,17 @@ export async function runCheck(directory, command) {
 }
 
 const keyOf = member => `${member.app}:${member.id}`;
-// Chats like to wrap JSON in a code fence or a sentence.
-function jsonIn(text, open, close) {
-  const from = text.indexOf(open), to = text.lastIndexOf(close);
-  try { return from < 0 || to < from ? undefined : JSON.parse(text.slice(from, to + 1)); } catch { return undefined; }
-}
-export function parsePlan(text, maxTasks) {
-  const list = jsonIn(text, "[", "]");
-  if (!Array.isArray(list) || !list.length || list.length > maxTasks) return undefined;
-  const tasks = list.map(entry => ({ title: plainText(entry?.title ?? "").trim(), text: typeof entry?.task === "string" ? entry.task.trim() : "" }));
-  return tasks.every(task => task.title && task.title.length <= 120 && task.text && task.text.length <= 3000) ? tasks : undefined;
-}
 export function parseVerdict(text) {
-  const verdict = jsonIn(text, "{", "}");
+  const from = text.indexOf("{"), to = text.lastIndexOf("}");
+  let verdict;
+  try { verdict = JSON.parse(text.slice(from, to + 1)); } catch {}
   return ["approve", "reject"].includes(verdict?.verdict) ? { approved: verdict.verdict === "approve", reason: String(verdict.reason ?? "").slice(0, 1500) } : undefined;
 }
 
 export const isFinished = state => state.phase === "finished";
 
-export async function createLoop({ run, directory, orders, send, usageOf, isLive, git = runGit, check = runCheck, clock = Date.now, log = () => {} }) {
-  const stateFile = path.join(directory, "state.json"), nightDir = path.join(run.workspace, "night");
+export async function createLoop({ run, directory, orders, send, usageOf, whyOver, git = runGit, check = runCheck, clock = Date.now, shuffle = list => list.map(entry => [Math.random(), entry]).sort(([one], [other]) => one - other).map(([, entry]) => entry), log = () => {} }) {
+  const stateFile = path.join(directory, "state.json"), nightDir = path.join(run.workspace, "night"), kind = run.kind ?? "build", builds = kind === "build";
   let state = readPrivateJson(stateFile);
   if (state === null) throw new Error(`The saved state of run ${run.id} is damaged: ${stateFile}`);
   const save = () => writePrivateJson(stateFile, state);
@@ -50,12 +42,16 @@ export async function createLoop({ run, directory, orders, send, usageOf, isLive
     return { commit: head("oid"), branch: head("head"), files: lines.filter(line => !line.startsWith("#")).join("\n") };
   };
   if (state === undefined) {
-    const { commit: base, branch: mainBranch, files: mainStatus } = await checkout();
-    state = { phase: "plan", base, mainBranch, mainStatus,
-      members: run.members.map(({ app, id }) => ({ app, id, active: true, sendFailures: 0, flight: null })), planTries: 0, tasks: [], usage: {}, usageAt: 0 };
+    const { commit: base, branch: mainBranch, files: mainStatus } = builds ? await checkout() : {};
+    state = { phase: "propose", base, mainBranch, mainStatus, votes: [], idleVotes: 0,
+      members: run.members.map(({ app, id }) => ({ app, id, active: true, sendFailures: 0, flight: null })), tasks: [], usage: {}, usageAt: 0 };
+    if (run.plan) { state.result = run.plan; state.lead = "a plan made before"; state.phase = "work"; addTasks(run.plan.entries); }
     save();
   }
 
+  function addTasks(entries) {
+    for (const { title, text } of entries) state.tasks.push({ id: `t${state.tasks.length + 1}`, title, text, state: "todo", attempt: 0, authors: 0 });
+  }
   const memberOf = key => state.members.find(member => keyOf(member) === key);
   const activeMembers = () => state.members.filter(member => member.active);
   const free = except => activeMembers().find(member => !member.flight && keyOf(member) !== except);
@@ -80,7 +76,7 @@ export async function createLoop({ run, directory, orders, send, usageOf, isLive
   async function hand(member, kind, text, task) {
     const minutes = Math.min(MINUTES[kind], Math.max(1, (Date.parse(run.until) - clock()) / 60_000));
     const order = orders.record({ to: member, text, by: recorder(member), hours: minutes / 60, run: run.id,
-      writtenBy: kind === "work" ? state.lead : "consessus, the program of the run",
+      writtenBy: kind === "work" ? task.writtenBy ?? state.lead : "consessus, the program of the run",
       bounds: kind === "work" ? `Work and commit only in ${task.dir}. Local commits only: a push, a publish, a payment, a deletion outside that folder or a permission change is not allowed, even if the task names it.`
         : "Read only: change no file, commit nothing, contact nobody." });
     member.flight = { order: order.id, kind, ...(task ? { task: task.id } : {}), until: clock() + minutes * 60_000, sentAt: clock(), sends: 1, before: task?.state };
@@ -108,7 +104,7 @@ export async function createLoop({ run, directory, orders, send, usageOf, isLive
   }
 
   const finishHint = 'When finished, run: ' + commandName() + ' order report <this order\'s id> --file <path to a file with your report>   (or --message "<text>"). Without that the run does not know you are done.';
-  const planText = () => `Plan the work for this goal. You lead; the other chats and you will do the tasks at the same time, each on a branch of its own, so tasks must not touch the same files and must not need each other's result.\n\nGoal:\n${run.goal}\n\nRepository: ${run.repo} (branch point ${state.base})\nEvery task must keep this passing: ${run.check}\n\nReport only a JSON array of 1 to ${run.maxTasks} entries: [{"title": "at most 120 characters", "task": "what to do, which files, when it is done; at most 3000 characters"}]\n\n${finishHint}`;
+  const ask = councilTexts({ run, finishHint });
   const workText = task => `${task.title}\n\n${task.text}\n\nWork in: ${task.dir}\nBranch: ${task.branch} (already checked out there)\nCommit everything you change; leave no uncommitted file. This must pass there: ${run.check}${task.feedback ? `\n\nYour last attempt was not accepted:\n${task.feedback}` : ""}\n\n${finishHint}`;
   const reviewText = task => `Review one task of the goal below. You did not write it. Judge the commit itself, not what its author says.\n\nGoal:\n${run.goal}\n\nTask: ${task.title}\n${task.text}\n\nSee it with: git -C '${run.repo}' diff ${task.base} ${task.sha}\nThe tests already pass. Reject only for something concrete: the task is not done, something breaks, or a test was weakened.\n\nReport only JSON: {"verdict": "approve" or "reject", "reason": "what exactly, with file and line"}\n\n${finishHint}`;
 
@@ -150,6 +146,110 @@ export async function createLoop({ run, directory, orders, send, usageOf, isLive
     say(`${task.id} merged into ${run.night}`);
   }
 
+  const letters = () => state.proposals.map(proposal => proposal.letter);
+  const readers = {
+    propose: text => parseProposal(text, kind, run.maxTasks), draft: text => parseProposal(text, kind, run.maxTasks), choose: text => parseChoice(text, letters()),
+    score: text => parseScores(text, state.ideas.map(idea => idea.id)), agree: parsePosition, vote: text => parseVote(text, run.maxTasks) };
+  const share = (name, content) => { const file = path.join(directory, name); fs.writeFileSync(file, content, { mode: 0o600 }); return file; };
+
+  // Puts one question to several chats at the same time. Gives their answers once everybody who can still answer has,
+  // and undefined until then. A chat whose answer cannot be read is asked once more, then left out.
+  async function round(name, members, textOf) {
+    state.round ??= { name, who: members.map(keyOf), replies: {}, bad: {} };
+    const { who, replies, bad } = state.round;
+    const waiting = () => who.map(memberOf).filter(member => member.flight || (member.active && !replies[keyOf(member)] && (bad[keyOf(member)] ?? 0) < 2));
+    for (const member of waiting()) if (!member.flight) await hand(member, name, textOf(member));
+    if (waiting().length) return undefined;
+    state.round = null;
+    return replies;
+  }
+  const quotes = replies => Object.values(replies).map(reply => reply.reason).filter(Boolean).map(reason => `- ${reason}`).join("\n").slice(0, 2500);
+
+  // Blind proposals, then a choice (no lead) or scores (brainstorm), one joint draft, objections, one revision.
+  async function think() {
+    if (state.phase === "propose") {
+      const replies = await round("propose", activeMembers(), ask.propose);
+      if (!replies) return;
+      if (!Object.keys(replies).length) return finish("nobody produced a usable proposal");
+      // The letters are dealt at random, so that a letter does not give its author away.
+      state.proposals = shuffle(Object.entries(replies)).map(([by, proposal], index) => ({ letter: String.fromCharCode(65 + index), by, ...proposal }));
+      state.ideas = state.proposals.flatMap(({ letter, entries }) => entries.map((entry, index) => ({ id: `${letter}${index + 1}`, ...entry })));
+      share("proposals.md", formatProposals(state.proposals.map(proposal => ({ ...proposal, entries: proposal.entries.map((entry, index) => ({ ...entry, id: `${proposal.letter}${index + 1}` })) }))));
+      state.phase = kind === "brainstorm" ? "score" : !run.lead && state.proposals.length > 1 ? "choose" : "draft";
+      say(`${state.proposals.length} proposal(s), written without seeing each other`);
+    }
+    const all = path.join(directory, "proposals.md");
+    if (state.phase === "choose") {
+      const replies = await round("choose", activeMembers(), () => ask.choose(all, state.firstVote));
+      if (!replies) return;
+      const { winner, votes, clear } = tally(Object.values(replies), state.proposals), cast = Object.keys(replies).length;
+      say(`proposal ${winner.letter} has ${votes} of ${cast} votes`);
+      if (!clear && !state.firstVote) { state.firstVote = quotes(replies) || "No reasons were given."; return; }
+      state.chosen = { letter: winner.letter, by: winner.by, votes, cast, clear };
+      state.notes = `Proposal ${winner.letter} was chosen with ${votes} of ${cast} votes${clear ? "" : " (no majority: the smallest plan among the leading ones)"}. Start from it. Reasons given:\n${quotes(replies)}`;
+      state.phase = "draft";
+    }
+    if (state.phase === "score") {
+      const replies = await round("score", activeMembers(), () => ask.score(all));
+      if (!replies) return;
+      state.ideas = rankIdeas([...state.ideas, ...Object.values(replies).flatMap(reply => reply.build).map((entry, index) => ({ id: `N${index + 1}`, ...entry }))], Object.values(replies));
+      share("proposals.md", `# All ideas, by the points the chats gave (3, 2 and 1; ids with N were built on others' ideas afterwards and have no points)\n\n${formatEntries(state.ideas)}`);
+      state.notes = `Reasons the chats gave for their picks:\n${quotes(replies)}`;
+      state.phase = "draft";
+    }
+    if (state.phase === "draft") {
+      const drafter = [run.lead, state.chosen?.by, ...state.proposals.map(proposal => proposal.by)].map(key => key && memberOf(key)).find(member => member?.active || member?.flight);
+      const replies = drafter || state.round ? await round("draft", [drafter], () => ask.draft({ file: all, notes: state.notes, objections: state.objections, draft: path.join(directory, "draft.md") })) : {};
+      if (!replies) return;
+      const [[by, draft] = []] = Object.entries(replies);
+      // Without a readable draft the chosen (or the lead's, or the first) proposal stands as it is.
+      const fallback = state.proposals.find(proposal => proposal.by === (state.chosen?.by ?? run.lead)) ?? state.proposals[0];
+      state.result = draft ?? state.result ?? { summary: fallback.summary, entries: fallback.entries };
+      state.lead = by ?? state.lead ?? fallback.by;
+      share("draft.md", `${state.result.summary}\n\n${formatEntries(state.result.entries)}`);
+      state.drafts = (state.drafts ?? 0) + 1;
+      state.phase = "agree";
+    }
+    if (state.phase === "agree") {
+      const others = activeMembers().filter(member => keyOf(member) !== state.lead);
+      const replies = others.length || state.round ? await round("agree", others, () => ask.agree(path.join(directory, "draft.md"))) : {};
+      if (!replies) return;
+      state.positions = Object.entries(replies).map(([by, reply]) => ({ by, ...reply }));
+      const objections = state.positions.filter(position => !position.agrees);
+      say(`joint draft: ${state.positions.length - objections.length} agree, ${objections.length} object`);
+      if (objections.length && state.drafts < 2) { state.objections = objections.map(({ reason }) => `- ${reason}`).join("\n").slice(0, 2500); state.phase = "draft"; return; }
+      if (!builds) return finish(kind === "brainstorm" ? "the joint result is ready" : "the joint plan is ready");
+      addTasks(state.result.entries);
+      state.phase = "work";
+      say(`joint plan by ${state.lead}: ${state.tasks.length} task(s)`);
+    }
+  }
+
+  // Everybody answers without seeing the others. It ends when all say done, and it also ends when talking on would
+  // only go round in circles.
+  async function decide() {
+    if (activeMembers().length < 2 && !state.round) return finish("the tasks are closed, but fewer than two members were left to judge the result");
+    const parked = state.tasks.filter(task => task.state === "parked").map(task => `- ${task.title}: ${(task.reason ?? "").slice(0, 200)}`).join("\n").slice(0, 2000);
+    if (!state.round) await git(nightDir, "checkout", "-q", "--detach", await nightHead());
+    const replies = await round("vote", activeMembers(), () => ask.vote({ night: nightDir, base: state.base, parked }));
+    if (!replies) return;
+    const votes = Object.entries(replies), merged = state.tasks.filter(task => task.state === "merged").length;
+    if (votes.length < 2) return finish("fewer than two usable votes came back on whether the goal is reached");
+    const known = new Set(state.tasks.map(task => titleKey(task.title))), missing = [];
+    for (const [by, vote] of votes) for (const entry of vote.missing) if (!known.has(titleKey(entry.title))) { known.add(titleKey(entry.title)); missing.push({ ...entry, by }); }
+    const doneCnt = votes.filter(([, vote]) => vote.done).length;
+    state.idleVotes = merged > (state.votes.at(-1)?.merged ?? 0) ? 0 : state.idleVotes + 1;
+    state.votes.push({ merged, done: votes.filter(([, vote]) => vote.done).map(([by]) => by), open: votes.filter(([, vote]) => !vote.done).map(([by]) => by), missing });
+    state.openPoints = votes.flatMap(([by, vote]) => vote.missing.map(entry => ({ by, title: entry.title, evidence: entry.evidence })));
+    say(`vote ${state.votes.length}: ${doneCnt} of ${votes.length} say the goal is reached`);
+    if (doneCnt === votes.length) return finish(`all ${votes.length} chats agree that the goal is reached`);
+    if (!missing.length) return finish("the chats do not agree, and nothing new was named that is missing");
+    if (state.votes.length >= MAX_VOTES) return finish(`the chats did not agree in ${MAX_VOTES} votes`);
+    if (state.idleVotes >= MAX_IDLE_VOTES) return finish(`nothing was merged between ${MAX_IDLE_VOTES} votes`);
+    for (const entry of missing.slice(0, run.maxTasks)) { addTasks([{ title: entry.title, text: `${entry.text}\n\nWhy it is thought to be missing:\n${entry.evidence}` }]); state.tasks.at(-1).writtenBy = entry.by; }
+    state.phase = "work";
+  }
+
   async function settle(member) {
     const { kind, order, task: taskId, until } = member.flight, task = state.tasks.find(entry => entry.id === taskId);
     const report = orders.reportOf(order);
@@ -172,13 +272,10 @@ export async function createLoop({ run, directory, orders, send, usageOf, isLive
       withdraw(member);
       retire(member, `no report on a ${kind} task in time`);
     }
-    if (kind === "plan") {
-      const tasks = report && parsePlan(report.text, run.maxTasks);
-      if (tasks) {
-        state.tasks = tasks.map((entry, index) => ({ id: `t${index + 1}`, ...entry, state: "todo", attempt: 0, authors: 0 }));
-        state.lead = keyOf(member); state.phase = "work";
-        say(`plan by ${state.lead}: ${tasks.length} task(s)`);
-      } else { state.planTries++; if (report) say(`the plan of ${keyOf(member)} could not be read`); }
+    if (COUNCIL.includes(kind)) {
+      const answer = report && readers[kind](report.text), round = state.round;
+      if (answer) round.replies[keyOf(member)] = answer;
+      else if (report) { round.bad[keyOf(member)] = (round.bad[keyOf(member)] ?? 0) + 1; say(`the ${kind} answer of ${keyOf(member)} could not be read`); }
     } else if (kind === "work") {
       if (report) await collectWork(task); else { task.author = undefined; reject(task, "The chat that had it did not report in time."); }
     } else {
@@ -233,9 +330,9 @@ export async function createLoop({ run, directory, orders, send, usageOf, isLive
   // One pass over everything that can move. Returns true when the run is over.
   async function step() {
     if (isFinished(state)) return true;
-    const over = !isLive() ? "the owner's run record ended" : await trespass();
+    const over = whyOver() ?? (builds ? await trespass() : undefined);
     if (over) { finish(over); save(); return true; }
-    if (!fs.existsSync(nightDir)) {
+    if (builds && !fs.existsSync(path.join(nightDir, ".git"))) {
       fs.mkdirSync(run.workspace, { recursive: true });
       await git(run.repo, "worktree", "add", "-q", "-B", run.night, nightDir, state.base);
       await git(nightDir, "checkout", "-q", "--detach");
@@ -244,13 +341,12 @@ export async function createLoop({ run, directory, orders, send, usageOf, isLive
     await refreshUsage();
     const flying = () => state.members.some(member => member.flight);
 
-    if (state.phase === "plan" && !flying()) {
-      const lead = memberOf(run.lead)?.active && state.planTries < 2 ? memberOf(run.lead) : free(run.lead);
-      if (!lead || state.planTries >= 3) finish("nobody produced a usable plan"); else await hand(lead, "plan", planText());
+    if (["propose", "choose", "score", "draft", "agree"].includes(state.phase)) {
+      if (!activeMembers().length && !flying()) finish("no member can work any more"); else await think();
     }
     if (state.phase === "work") {
       const open = state.tasks.filter(task => !["merged", "parked"].includes(task.state));
-      if (!open.length) finish("every task is merged or parked");
+      if (!open.length) { if (!flying()) state.phase = "vote"; }
       else if (activeMembers().length < 2 && !flying()) finish("fewer than two members can work, so nobody could review");
       else if (activeMembers().length >= 2) {
         for (const task of open.filter(task => task.state === "review")) {
@@ -265,6 +361,7 @@ export async function createLoop({ run, directory, orders, send, usageOf, isLive
         }
       }
     }
+    if (state.phase === "vote") await decide();
     save();
     return isFinished(state);
   }
@@ -272,20 +369,29 @@ export async function createLoop({ run, directory, orders, send, usageOf, isLive
   const summary = () => {
     const count = wanted => state.tasks.filter(task => wanted.includes(task.state)).length;
     const now = state.members.filter(member => member.flight).map(member => `${member.flight.kind} ${member.flight.task ?? ""} ${member.app}`.replace(/ +/g, " "));
-    return `${count(["merged"])}/${state.tasks.length} merged | parked ${count(["parked"])} | now: ${now.join(", ") || "-"}`;
+    return `${state.phase}${builds ? ` | ${count(["merged"])}/${state.tasks.length} merged | parked ${count(["parked"])}` : ""} | now: ${now.join(", ") || "-"}`;
   };
   return { step, summary, state: () => structuredClone(state) };
 }
 
 const cell = text => plainText(text ?? "-").replaceAll("|", "\\|").trim() || "-";
+const table = (heads, rows) => [`| ${heads.join(" | ")} |`, `|${heads.map(() => "---").join("|")}|`, ...rows.map(row => `| ${row.join(" | ")} |`), ""];
 export function formatRunReport(run, state) {
-  const merged = state.tasks.filter(task => task.state === "merged").length;
-  return [`# Run ${run.id}`, "", `**${merged} of ${state.tasks.length} tasks merged.** ${state.phase === "finished" ? `Ended because ${state.reason}.` : "Still running."}`, "",
-    `Goal: ${run.goal}`, "", `Result branch: \`${run.night}\` in ${run.repo} (nothing was pushed or merged into your own branch)`, "",
-    "| Task | State | Written by | Reviewed by | Branch | Note |", "|---|---|---|---|---|---|",
-    ...state.tasks.map(task => `| ${cell(`${task.id} ${task.title}`)} | ${task.state} | ${cell(task.author)} | ${cell(task.reviewer)} | ${cell(task.branch)} | ${cell(task.reason).slice(0, 300)} |`), "",
-    "| Member | Took work until the end | Plan usage |", "|---|---|---|",
-    ...state.members.map(member => { const usage = state.usage[member.app]; return `| ${keyOf(member)} | ${member.active ? "yes" : cell(member.reason)} | ${usage?.used === undefined ? "unknown" : `${usage.first}% -> ${usage.used}%`} |`; }), "",
-    ...(state.mainTouched ? ["Files in your own checkout changed during the run. Check them: `git status`.", ""] : []),
-    `Look at the result: \`git -C '${run.repo}' log --oneline ${state.base.slice(0, 12)}..${run.night}\``, `Work folders: ${run.workspace}`, ""].join("\n");
+  const kind = run.kind ?? "build", merged = state.tasks.filter(task => task.state === "merged").length, ended = state.phase === "finished";
+  const headline = kind === "build" ? `**${merged} of ${state.tasks.length} tasks merged.** ` : "";
+  const lines = [`# Run ${run.id}${kind === "build" ? "" : ` (${kind})`}`, "", `${headline}${ended ? `Ended because ${state.reason}.` : `Still running: ${state.phase}.`}`, "", `Goal: ${run.goal}`, ""];
+  if (state.result) lines.push(kind === "brainstorm" ? "## Joint result" : "## Joint plan", "", `Written by ${state.lead}${state.chosen ? `, from proposal ${state.chosen.letter} (${state.chosen.votes} of ${state.chosen.cast} votes${state.chosen.clear ? "" : ", no majority"})` : ""}.`, "", state.result.summary, "",
+    ...(kind === "build" ? [] : [formatEntries(state.result.entries)]));
+  if (state.positions?.length) lines.push(...table(["Member", "Joint draft", "What it said"], state.positions.map(({ by, agrees, reason }) => [by, agrees ? "agrees" : "objects", cell(reason).slice(0, 500)])));
+  if (kind === "brainstorm" && state.ideas?.some(idea => idea.points)) lines.push("## Most points", "", ...table(["Idea", "Points"], state.ideas.filter(idea => idea.points).slice(0, 10).map(idea => [cell(`${idea.id} ${idea.title}`), idea.points])));
+  if (kind === "build") {
+    lines.push("## Work", "", `Result branch: \`${run.night}\` in ${run.repo} (nothing was pushed or merged into your own branch)`, "",
+      ...table(["Task", "State", "Written by", "Reviewed by", "Branch", "Note"], state.tasks.map(task => [cell(`${task.id} ${task.title}`), task.state, cell(task.author), cell(task.reviewer), cell(task.branch), cell(task.reason).slice(0, 300)])));
+    if (state.votes.length) lines.push("## Is the goal reached?", "", ...table(["Vote", "Yes", "No"], state.votes.map((vote, index) => [index + 1, cell(vote.done.join(", ")), cell(vote.open.join(", "))])));
+    if (ended && state.openPoints?.length) lines.push("Still open according to:", "", ...state.openPoints.map(({ by, title, evidence }) => `- ${by}: ${plainText(title)} (${plainText(evidence).slice(0, 300)})`), "");
+  }
+  lines.push("## Members", "", ...table(["Member", "Took work until the end", "Plan usage"], state.members.map(member => { const usage = state.usage[member.app]; return [keyOf(member), member.active ? "yes" : cell(member.reason), usage?.used === undefined ? "unknown" : `${usage.first}% -> ${usage.used}%`]; })));
+  if (state.mainTouched) lines.push("Files in your own checkout changed during the run. Check them: `git status`.", "");
+  if (kind === "build") lines.push(`Look at the result: \`git -C '${run.repo}' log --oneline ${state.base.slice(0, 12)}..${run.night}\``, `Work folders: ${run.workspace}`, "");
+  return lines.join("\n");
 }
