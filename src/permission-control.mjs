@@ -220,7 +220,7 @@ function valueFor(app, mode, rules) {
 }
 
 const claudeRefusal = (id, mode) => ({ supported: false, ok: false, app: "claude", id, ...(mode ? { requestedMode: mode, launchArgs: ["--permission-mode", mode] } : {}),
-  reason: "Claude Code lets nobody outside a session change its permission mode.", hint: modeHint("claude") });
+  reason: "Consessus has no way to change a Claude Code session's mode. You can, in that session, or in the Claude desktop app by asking one of your Claude chats to switch it.", hint: modeHint("claude") });
 
 export async function setSessionMode({ app, id, mode, rules, by = "local-operator", hours = 8, force = false, reference, scope, home, clock = Date.now, open, ...options } = {}) {
   assertTarget(app, id);

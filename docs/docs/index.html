@@ -286,7 +286,7 @@ consessus sessions --json</code></pre>
   <p>This works in both directions: a lead that asks also makes a Turbo chat ask. These are the closest settings, not identical ones: "Ask for approval" in Codex, for example, still lets it edit files in its own project folder.</p>
   <p>What it does not do:</p>
   <ul>
-    <li><strong>Claude Code</strong> lets nobody outside a session change its mode. <strong>Codex</strong> lets nobody else change a chat that is loaded in the desktop app. Both are named in the output, and you change them in the app.</li>
+    <li><strong>Claude Code</strong> sessions are not changed: they refuse a mode change that comes over their socket. You change the mode in the session. In the Claude desktop app you can also ask one of your Claude chats to switch another session; the app has a tool for that, only chats inside the app can use it, and it asks you before a mode that asks less, except when the asking chat itself runs in <code>bypassPermissions</code>. <strong>Codex</strong> lets nobody else change a chat that is loaded in its desktop app. Both are named in the output.</li>
     <li>A working Antigravity chat is left alone, because the change would stop its turn.</li>
     <li>When the reference's mode cannot be read or has no equivalent (for example OpenCode <code>allow</code> with commands you denied), nobody is changed.</li>
     <li>What you denied in OpenCode stays denied.</li>

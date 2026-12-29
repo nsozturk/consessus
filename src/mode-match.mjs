@@ -86,7 +86,7 @@ export function openMatching({ home = stateHome(), clock = Date.now, readMode = 
         try {
           const now = await readMode(target);
           if (app === "claude") {
-            if (lookUp(STEP_OF.claude, now) === step) say("same"); else say("not changed", { mode: now ?? "unknown", reason: "Claude Code lets nobody outside a session change its mode; change it in that session" });
+            if (lookUp(STEP_OF.claude, now) === step) say("same"); else say("not changed", { mode: now ?? "unknown", reason: "Consessus has no way to change a Claude Code session's mode. You can, in that session, or in the Claude desktop app by asking one of your Claude chats to switch it" });
             continue;
           }
           if (app === "opencode" && now === "deny") { say("not changed", { reason: "you denied everything there" }); continue; }

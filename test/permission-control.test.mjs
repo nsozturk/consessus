@@ -123,3 +123,8 @@ test("only the owner's own terminal sets, restores or turns matching on; Claude 
   const claude = await setSessionMode({ app: "claude", id: "s1", mode: "bypass", home });
   assert.deepEqual([claude.ok, claude.launchArgs], [false, ["--permission-mode", "bypassPermissions"]]);
 });
+
+test("the command says the version of its package", async () => {
+  const { execFileSync } = await import("node:child_process"), root = new URL("../", import.meta.url);
+  assert.equal(execFileSync(process.execPath, [new URL("bin/consessus.mjs", root).pathname, "--version"], { encoding: "utf8" }).trim(), JSON.parse(fs.readFileSync(new URL("package.json", root), "utf8")).version);
+});

@@ -592,7 +592,7 @@ This works in both directions: a lead that asks also makes a Turbo chat ask. The
 
 What it does not do:
 
-- **Claude Code** lets nobody outside a session change its mode. **Codex** lets nobody else change a chat that is loaded in the desktop app. Both are named in the output, and you change them in the app.
+- **Claude Code** sessions are not changed: they refuse a mode change that comes over their socket. You change the mode in the session. In the Claude desktop app you can also ask one of your Claude chats to switch another session; the app has a tool for that, only chats inside the app can use it, and it asks you before a mode that asks less, except when the asking chat itself runs in `bypassPermissions`. **Codex** lets nobody else change a chat that is loaded in its desktop app. Both are named in the output.
 - A working Antigravity chat is left alone, because the change would stop its turn.
 - When the reference's mode cannot be read or has no equivalent (for example OpenCode `allow` with commands you denied), nobody is changed.
 - What you denied in OpenCode stays denied.

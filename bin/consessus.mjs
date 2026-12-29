@@ -36,7 +36,7 @@ import {
   openCodexRelay,
 } from "../src/index.mjs";
 
-const VERSION = "1.1.0";
+const VERSION = JSON.parse(fs.readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
 
 // ANSI Colors
 const RESET = "\x1b[0m";
