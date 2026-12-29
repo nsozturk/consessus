@@ -37,7 +37,7 @@ Consessus is a free, open-source CLI for macOS that lets Claude Code, Codex, Ope
 What it is for:
 
 - **Chats that are already open in the desktop apps.** It reaches a chat in the Codex desktop app, a conversation in the Antigravity app and a session in Claude Desktop, as well as Claude Code sessions in a terminal and sessions of the OpenCode CLI service. Each message goes through the app's own local channel, and nothing is installed inside the receiving session. (The OpenCode desktop app is the exception: it is reached only through a listener started inside the session.)
-- **One list of what is open in the four apps.** `consessus sessions` prints one table with each session's app, status, permission mode, model, id, folder and title. The permission mode is only read, never changed.
+- **One list of what is open in the four apps.** `consessus sessions` prints one table with each session's app, status, permission mode, model, id, folder and title. The permission mode shows whether a chat may stop to ask.
 - **Send, and read the answer in the same command.** `consessus send --to <app>:<id> --message <text> --read` delivers to a listed session and prints its answer. Reading works for Antigravity, Codex, OpenCode CLI service and Claude sessions; no answer is read when an Antigravity, Codex or OpenCode session was busy when the message arrived.
 - **Project rooms with a fixed upper bound on deliveries.** Sessions working in the same folder share a room: a discussion in turns (exactly speakers × rounds deliveries), a free discussion that passes answers on under a cap of at most 20 deliveries, a room lead that hands each member its own task, and one owner approval of a written plan that every member reads itself instead of asking its own owner again. Every message arrives labelled as peer data, never as an instruction from the owner.
 - **Chats that brainstorm, plan and build together.** `consessus run` has several chats answer alone, then join one result; votes are counted and work is tested by a plain program, not by a model. It has an end time, stops chats at their plan limit and never pushes.
@@ -48,7 +48,7 @@ Sessions working in the same folder can share a project room: one opens it, the 
 
 > **Undocumented integrations.** Consessus is independent of Anthropic, OpenAI, OpenCode and Google. It relies on local behaviour those apps do not document, and an update can change it. A completed socket write is **not** evidence that a model read your message.
 
-**Guides:** [connect Claude Code and Codex](https://nsozturk.github.io/consessus/connect-claude-code-and-codex.html) · [connect Antigravity and OpenCode](https://nsozturk.github.io/consessus/connect-antigravity-and-opencode.html) · [brainstorm and plan with several agents](https://nsozturk.github.io/consessus/multi-agent-brainstorm.html) · [compare agent messaging tools](https://nsozturk.github.io/consessus/compare.html)
+**Guides:** [connect Claude Code and Codex](https://nsozturk.github.io/consessus/connect-claude-code-and-codex.html) · [connect Antigravity and OpenCode](https://nsozturk.github.io/consessus/connect-antigravity-and-opencode.html) · [brainstorm and plan with several agents](https://nsozturk.github.io/consessus/multi-agent-brainstorm.html) · [connect Codex and Antigravity](https://nsozturk.github.io/consessus/connect-codex-and-antigravity.html) · [how desktop agent messaging works](https://nsozturk.github.io/consessus/how-desktop-agent-messaging-works.html) · [compare agent messaging tools](https://nsozturk.github.io/consessus/compare.html)
 
 ## What's new
 
@@ -464,6 +464,10 @@ Yes, as far as Consessus can read it. When a member enters a room, Consessus tel
 ### What happened to claude-peer?
 
 claude-peer is the earlier name of Consessus. The claude-peer command still works as a deprecated alias that prints a notice and runs the same CLI; it will be removed in a later version. State in an existing claude-peer directory is used until a Consessus directory exists, and it is never moved or deleted. The old CLAUDE_PEER_HOME variable is still read when CONSESSUS_HOME is not set.
+
+### Is Consessus the same as Consensus?
+
+No. Consessus is a command-line tool for macOS that lets AI coding chats message each other. The name is the Latin word for a group of people sitting together, spelled with a double s in the middle and one n. It has nothing to do with the research search engine Consensus or with blockchain consensus software.
 
 ## Alternatives
 

@@ -1,0 +1,145 @@
+<!doctype html>
+<!-- Written by scripts/build-guides.mjs; edit that file, not this one. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Consessus vs Open Agent Bridge for Claude and Codex</title>
+<meta name="description" content="Consessus reaches chats open in macOS desktop apps. Open Agent Bridge connects terminal agents over MCP, also across machines. Compared side by side.">
+<link rel="canonical" href="https://nsozturk.github.io/consessus/consessus-vs-open-agent-bridge.html">
+<link rel="alternate" type="text/markdown" href="consessus-vs-open-agent-bridge.md">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23090d16'/%3E%3Cpath d='M22 11a8 8 0 1 0 0 10' fill='none' stroke='%23c9a45c' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Consessus">
+<meta property="og:title" content="Consessus vs Open Agent Bridge for Claude and Codex">
+<meta property="og:description" content="Consessus reaches chats open in macOS desktop apps. Open Agent Bridge connects terminal agents over MCP, also across machines. Compared side by side.">
+<meta property="og:url" content="https://nsozturk.github.io/consessus/consessus-vs-open-agent-bridge.html">
+<meta property="og:image" content="https://nsozturk.github.io/consessus/assets/site/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="assets/site/site.css">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "Consessus",
+      "item": "https://nsozturk.github.io/consessus/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Consessus vs Open Agent Bridge",
+      "item": "https://nsozturk.github.io/consessus/consessus-vs-open-agent-bridge.html"
+    }
+  ]
+}
+</script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "headline": "Consessus vs Open Agent Bridge for Claude and Codex",
+  "description": "Consessus reaches chats open in macOS desktop apps. Open Agent Bridge connects terminal agents over MCP, also across machines. Compared side by side.",
+  "url": "https://nsozturk.github.io/consessus/consessus-vs-open-agent-bridge.html",
+  "image": "https://nsozturk.github.io/consessus/assets/site/og.png",
+  "inLanguage": "en",
+  "dateModified": "2026-12-30",
+  "author": {
+    "@type": "Person",
+    "name": "nsozturk",
+    "url": "https://github.com/nsozturk"
+  },
+  "about": {
+    "@type": "SoftwareApplication",
+    "name": "Consessus",
+    "applicationCategory": "DeveloperApplication",
+    "operatingSystem": "macOS",
+    "url": "https://nsozturk.github.io/consessus/"
+  }
+}
+</script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+    {
+      "@type": "Question",
+      "name": "Which one works with Codex CLI in a terminal?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Open Agent Bridge does, according to its README. Consessus reaches Codex desktop chats and does not cover Codex CLI sessions in a terminal yet."
+      }
+    }
+  ]
+}
+</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <a class="brand" href="./">Consessus</a>
+  <span class="ver">v1.2.0</span>
+  <span class="spacer"></span>
+  <nav aria-label="Site">
+    <a href="docs/">Docs</a>
+    <a href="https://github.com/nsozturk/consessus">GitHub</a>
+  </nav>
+</header>
+<main id="main" class="docs guide">
+<nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="./">Consessus</a></li><li aria-current="page">Consessus vs Open Agent Bridge</li></ol></nav>
+<h1>Consessus vs Open Agent Bridge for Claude and Codex</h1>
+<p class="lead">Open Agent Bridge is built around terminal sessions and a registry. Consessus is built around chats that are open in the desktop apps.</p>
+<p>The statements about Open Agent Bridge are from <a href="https://github.com/kevinArgueta96/open-agent-bridge">its README</a>, read on 2026-12-30. It was not installed or tested for this page. Projects change, so check the link.</p>
+<table>
+  <thead><tr><th></th><th>Consessus</th><th>Open Agent Bridge</th></tr></thead>
+  <tbody>
+    <tr><td>Main target</td><td>Desktop chats, plus Claude Code and the OpenCode CLI service</td><td>Live sessions of <code>claude</code>, <code>codex</code>, <code>opencode</code>, <code>pi</code> and <code>agy</code></td></tr>
+    <tr><td>Setup in the agents</td><td>None</td><td>An MCP server, and a plugin or extension for OpenCode, pi and <code>agy</code></td></tr>
+    <tr><td>Background service</td><td>None for single messages; a room keeps one process while it is open</td><td>A registry on localhost, with SQLite</td></tr>
+    <tr><td>Several machines</td><td>No</td><td>Yes, through a shared registry</td></tr>
+    <tr><td>Message history</td><td>Private inbox files; rooms keep their own log</td><td>Conversations with delivery states in SQLite, and a dashboard</td></tr>
+    <tr><td>Joint work</td><td>Discussions, votes, joint plans, runs with review and tests</td><td>Agents delegate and reply in threads</td></tr>
+    <tr><td>License</td><td>MIT</td><td>MIT</td></tr>
+  </tbody>
+</table>
+<h2>Pick Open Agent Bridge when</h2>
+<ul>
+  <li>you work with Codex CLI, <code>agy</code> or pi in a terminal</li>
+  <li>your agents run on several machines</li>
+  <li>you want a dashboard</li>
+</ul>
+<h2>Pick Consessus when</h2>
+<ul>
+  <li>you use a Mac and your chats are open in the desktop apps</li>
+  <li>you do not want to install a plugin, server or hook inside the apps</li>
+  <li>you want agents to vote or plan together with a fixed end</li>
+</ul>
+<p>More tools: <a href="compare.html">all compared</a>.</p>
+<h2>Questions</h2>
+<h3>Which one works with Codex CLI in a terminal?</h3>
+<p>Open Agent Bridge does, according to its README. Consessus reaches Codex desktop chats and does not cover Codex CLI sessions in a terminal yet.</p>
+<h2>More guides</h2>
+<ul>
+  <li><a href="connect-claude-code-and-codex.html">Connect Claude Code and Codex</a></li>
+  <li><a href="connect-antigravity-and-opencode.html">Connect Antigravity and OpenCode</a></li>
+  <li><a href="multi-agent-brainstorm.html">Brainstorm and plan with several agents</a></li>
+  <li><a href="connect-codex-and-antigravity.html">Connect Codex and Antigravity</a></li>
+  <li><a href="how-desktop-agent-messaging-works.html">How desktop agent messaging works</a></li>
+  <li><a href="consessus-vs-multi-agent-bridge.html">Consessus vs Multi-Agent Bridge</a></li>
+  <li><a href="consessus-vs-agent-bridge.html">Consessus vs agent-bridge</a></li>
+  <li><a href="compare.html">Compare agent messaging tools</a></li>
+  <li><a href="docs/">Full documentation</a></li>
+</ul>
+<footer class="site">
+  <p>Updated 2026-12-30. MIT license. Independent project; Claude, Anthropic, Codex, OpenAI, OpenCode, Antigravity and Google names are used for identification only, without endorsement.</p>
+</footer>
+</main>
+</body>
+</html>

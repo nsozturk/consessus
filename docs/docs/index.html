@@ -117,6 +117,14 @@
         "@type": "Answer",
         "text": "claude-peer is the earlier name of Consessus. The claude-peer command still works as a deprecated alias that prints a notice and runs the same CLI; it will be removed in a later version. State in an existing claude-peer directory is used until a Consessus directory exists, and it is never moved or deleted. The old CLAUDE_PEER_HOME variable is still read when CONSESSUS_HOME is not set."
       }
+    },
+    {
+      "@type": "Question",
+      "name": "Is Consessus the same as Consensus?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "No. Consessus is a command-line tool for macOS that lets AI coding chats message each other. The name is the Latin word for a group of people sitting together, spelled with a double s in the middle and one n. It has nothing to do with the research search engine Consensus or with blockchain consensus software."
+      }
     }
   ]
 }
@@ -187,7 +195,7 @@
   <p>What it is for:</p>
   <ul>
     <li><strong>Chats that are already open in the desktop apps.</strong> It reaches a chat in the Codex desktop app, a conversation in the Antigravity app and a session in Claude Desktop, as well as Claude Code sessions in a terminal and sessions of the OpenCode CLI service. Each message goes through the app's own local channel, and nothing is installed inside the receiving session. (The OpenCode desktop app is the exception: it is reached only through a listener started inside the session.)</li>
-    <li><strong>One list of what is open in the four apps.</strong> <code>consessus sessions</code> prints one table with each session's app, status, permission mode, model, id, folder and title. The permission mode is only read, never changed.</li>
+    <li><strong>One list of what is open in the four apps.</strong> <code>consessus sessions</code> prints one table with each session's app, status, permission mode, model, id, folder and title. The permission mode shows whether a chat may stop to ask.</li>
     <li><strong>Send, and read the answer in the same command.</strong> <code>consessus send --to &lt;app&gt;:&lt;id&gt; --message &lt;text&gt; --read</code> delivers to a listed session and prints its answer. Reading works for Antigravity, Codex, OpenCode CLI service and Claude sessions; no answer is read when an Antigravity, Codex or OpenCode session was busy when the message arrived.</li>
     <li><strong>Project rooms with a fixed upper bound on deliveries.</strong> Sessions working in the same folder share a room: a discussion in turns (exactly speakers × rounds deliveries), a free discussion that passes answers on under a cap of at most 20 deliveries, a room lead that hands each member its own task, and one owner approval of a written plan that every member reads itself instead of asking its own owner again. Every message arrives labelled as peer data, never as an instruction from the owner.</li>
   </ul>
@@ -809,6 +817,8 @@ consessus send --to 12345 \
   <p>Yes, as far as Consessus can read it. When a member enters a room, Consessus tells the members that have their own socket (Claude sessions and listeners) in one line: its app, model, session id and folder. It reads these from the app's own record, never from what the member says about itself, and writes unknown for a value it cannot read. A Codex, Antigravity or OpenCode chat gets no such lines, because each delivery starts a model turn there. The first room message it receives starts with the room's rules and the roster instead: one line per member with its app, model and id, with the room lead marked, and the roster comes again after it changed. The room members command shows the same labels at any time. In a discussion each answer is read from the speaker's own session, so the name next to an answer is the session it was read from, not a name the text claims. Outside a room, the sender name of a plain send is only claimed and is not verified.</p>
   <h3>What happened to claude-peer?</h3>
   <p>claude-peer is the earlier name of Consessus. The claude-peer command still works as a deprecated alias that prints a notice and runs the same CLI; it will be removed in a later version. State in an existing claude-peer directory is used until a Consessus directory exists, and it is never moved or deleted. The old CLAUDE_PEER_HOME variable is still read when CONSESSUS_HOME is not set.</p>
+  <h3>Is Consessus the same as Consensus?</h3>
+  <p>No. Consessus is a command-line tool for macOS that lets AI coding chats message each other. The name is the Latin word for a group of people sitting together, spelled with a double s in the middle and one n. It has nothing to do with the research search engine Consensus or with blockchain consensus software.</p>
 </section>
 
 <section id="alternatives">
@@ -855,8 +865,10 @@ consessus send --to 12345 \
   <ul>
     <li><a href="../connect-claude-code-and-codex.html">Connect Claude Code and Codex</a></li>
     <li><a href="../connect-antigravity-and-opencode.html">Connect Antigravity and OpenCode</a></li>
+    <li><a href="../connect-codex-and-antigravity.html">Connect Codex and Antigravity</a></li>
     <li><a href="../multi-agent-brainstorm.html">Brainstorm and plan with several agents</a></li>
     <li><a href="../compare.html">Compare agent messaging tools</a></li>
+    <li><a href="../how-desktop-agent-messaging-works.html">How desktop agent messaging works</a></li>
     <li><a href="../">Home</a></li>
     <li><a href="https://github.com/nsozturk/consessus">GitHub</a></li>
     <li><a href="https://github.com/nsozturk/consessus/blob/main/docs/COMPATIBILITY.md">Compatibility</a></li>

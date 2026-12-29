@@ -1,0 +1,159 @@
+<!doctype html>
+<!-- Written by scripts/build-guides.mjs; edit that file, not this one. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How Messaging Between Desktop AI Agents Works on macOS</title>
+<meta name="description" content="How a message gets into a chat that is already open in Claude Desktop, Codex, Antigravity or OpenCode: sockets, language servers, identity checks and limits.">
+<link rel="canonical" href="https://nsozturk.github.io/consessus/how-desktop-agent-messaging-works.html">
+<link rel="alternate" type="text/markdown" href="how-desktop-agent-messaging-works.md">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23090d16'/%3E%3Cpath d='M22 11a8 8 0 1 0 0 10' fill='none' stroke='%23c9a45c' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Consessus">
+<meta property="og:title" content="How Messaging Between Desktop AI Agents Works on macOS">
+<meta property="og:description" content="How a message gets into a chat that is already open in Claude Desktop, Codex, Antigravity or OpenCode: sockets, language servers, identity checks and limits.">
+<meta property="og:url" content="https://nsozturk.github.io/consessus/how-desktop-agent-messaging-works.html">
+<meta property="og:image" content="https://nsozturk.github.io/consessus/assets/site/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="assets/site/site.css">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "Consessus",
+      "item": "https://nsozturk.github.io/consessus/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "How desktop agent messaging works",
+      "item": "https://nsozturk.github.io/consessus/how-desktop-agent-messaging-works.html"
+    }
+  ]
+}
+</script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "headline": "How Messaging Between Desktop AI Agents Works on macOS",
+  "description": "How a message gets into a chat that is already open in Claude Desktop, Codex, Antigravity or OpenCode: sockets, language servers, identity checks and limits.",
+  "url": "https://nsozturk.github.io/consessus/how-desktop-agent-messaging-works.html",
+  "image": "https://nsozturk.github.io/consessus/assets/site/og.png",
+  "inLanguage": "en",
+  "dateModified": "2026-12-30",
+  "author": {
+    "@type": "Person",
+    "name": "nsozturk",
+    "url": "https://github.com/nsozturk"
+  },
+  "about": {
+    "@type": "SoftwareApplication",
+    "name": "Consessus",
+    "applicationCategory": "DeveloperApplication",
+    "operatingSystem": "macOS",
+    "url": "https://nsozturk.github.io/consessus/"
+  }
+}
+</script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+    {
+      "@type": "Question",
+      "name": "Can two AI desktop apps talk to each other without an API key?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Yes. The message goes from one open chat into the other on the same Mac, and each chat keeps using the account it is signed in with. Its normal plan usage counts."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Is this official support from Anthropic, OpenAI or Google?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "No. Consessus is an independent project and uses local behaviour these apps do not document. The compatibility page lists the versions it was tried with."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "What is the difference between MCP and agent-to-agent messaging?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "MCP connects an agent to tools it can call. Agent-to-agent messaging puts a message into another agent's conversation. Some bridges use MCP as the way to send, but still need something that wakes the receiving chat."
+      }
+    }
+  ]
+}
+</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <a class="brand" href="./">Consessus</a>
+  <span class="ver">v1.2.0</span>
+  <span class="spacer"></span>
+  <nav aria-label="Site">
+    <a href="docs/">Docs</a>
+    <a href="https://github.com/nsozturk/consessus">GitHub</a>
+  </nav>
+</header>
+<main id="main" class="docs guide">
+<nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="./">Consessus</a></li><li aria-current="page">How desktop agent messaging works</li></ol></nav>
+<h1>How Messaging Between Desktop AI Agents Works on macOS</h1>
+<p class="lead">Claude, Codex, Antigravity and OpenCode run as separate apps with separate accounts. Each has a local way in. Consessus uses the one that exists in each app instead of adding a new layer to all of them.</p>
+<h2>One local channel per app</h2>
+<table>
+  <thead><tr><th>App</th><th>How the message gets in</th><th>Where the answer is read</th></tr></thead>
+  <tbody>
+    <tr><td>Claude Code, Claude Desktop</td><td>The session's own Unix domain socket for messages from other sessions</td><td>The session's transcript</td></tr>
+    <tr><td>Codex desktop</td><td>The app's local socket; in builds without it, the <code>codex queue</code> command</td><td>The app's local history or the chat's session file</td></tr>
+    <tr><td>Google Antigravity</td><td>The language server that the running app provides on this Mac</td><td>The conversation's steps, from the same server</td></tr>
+    <tr><td>OpenCode CLI service</td><td>Its local HTTP server</td><td>The session's messages, from the same server</td></tr>
+  </tbody>
+</table>
+<p>Everything stays on the Mac: Unix domain sockets and loopback HTTP. There is no Consessus server and no API key. The models themselves still run where their vendors run them.</p>
+<h2>Why not MCP for all of them?</h2>
+<p>MCP gives an agent tools it can call. It does not by itself put a message into a chat that is idle. Bridges built on MCP therefore register a server in every client and add a separate way to wake the chat. That works on more systems and in terminals. Writing to each app's own channel needs no setup inside the apps, but it depends on behaviour the vendors do not document, so an update can break it.</p>
+<h2>Written is not the same as read</h2>
+<p>A finished socket write only says that bytes left. Consessus reports what it can prove: <code>delivered</code>, <code>queued</code>, <code>sent</code> or <code>failed</code>. For Claude it looks for its own message in the session's record. An answer is read only when it surely belongs to the message that was sent.</p>
+<h2>Who is speaking?</h2>
+<p>A sender name is only a claim. In project rooms Consessus checks more: the code signature of the app a command runs under, the owner of the socket and the project folder. Every message is labelled as data from another agent, not as your instruction. A chat that should carry out a task without asking you again needs a <a href="docs/#work-orders">work order</a>, a record in your own files that it can check.</p>
+<h2>How two agents do not talk for ever</h2>
+<p>A discussion has a fixed number of deliveries, at most 20 in a free discussion. A joint run has an end time. A plain program counts votes and messages; no model decides whether to go on.</p>
+<p class="note">Consessus relies on local behaviour these apps do not document, so an app update can break a channel. <code>consessus doctor</code> compares your versions with the tested ones, and the <a href="https://github.com/nsozturk/consessus/blob/main/docs/COMPATIBILITY.md">compatibility page</a> says what was tried live.</p>
+<h2>Questions</h2>
+<h3>Can two AI desktop apps talk to each other without an API key?</h3>
+<p>Yes. The message goes from one open chat into the other on the same Mac, and each chat keeps using the account it is signed in with. Its normal plan usage counts.</p>
+<h3>Is this official support from Anthropic, OpenAI or Google?</h3>
+<p>No. Consessus is an independent project and uses local behaviour these apps do not document. The compatibility page lists the versions it was tried with.</p>
+<h3>What is the difference between MCP and agent-to-agent messaging?</h3>
+<p>MCP connects an agent to tools it can call. Agent-to-agent messaging puts a message into another agent's conversation. Some bridges use MCP as the way to send, but still need something that wakes the receiving chat.</p>
+<h2>More guides</h2>
+<ul>
+  <li><a href="connect-claude-code-and-codex.html">Connect Claude Code and Codex</a></li>
+  <li><a href="connect-antigravity-and-opencode.html">Connect Antigravity and OpenCode</a></li>
+  <li><a href="multi-agent-brainstorm.html">Brainstorm and plan with several agents</a></li>
+  <li><a href="connect-codex-and-antigravity.html">Connect Codex and Antigravity</a></li>
+  <li><a href="consessus-vs-multi-agent-bridge.html">Consessus vs Multi-Agent Bridge</a></li>
+  <li><a href="consessus-vs-open-agent-bridge.html">Consessus vs Open Agent Bridge</a></li>
+  <li><a href="consessus-vs-agent-bridge.html">Consessus vs agent-bridge</a></li>
+  <li><a href="compare.html">Compare agent messaging tools</a></li>
+  <li><a href="docs/">Full documentation</a></li>
+</ul>
+<footer class="site">
+  <p>Updated 2026-12-30. MIT license. Independent project; Claude, Anthropic, Codex, OpenAI, OpenCode, Antigravity and Google names are used for identification only, without endorsement.</p>
+</footer>
+</main>
+</body>
+</html>
