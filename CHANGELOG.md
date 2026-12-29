@@ -4,6 +4,7 @@
 
 ### Added
 
+- **Questions in the app's own window.** The agent rule tells each chat to ask what the owner left open with its app's own question tool, and which answers only the owner can give.
 - **Joint brainstorms and plans.** `consessus run brainstorm` and `consessus run plan`: every chat answers alone first, then they score or vote, join one result and object to it. The report comes back to the chat you asked in. No skills unless `--skills`.
 - **Runs: chats work towards your goal while you are away.** `consessus run start` lets the chats plan together, with a lead or by vote, gives each chat tasks on branches of their own, has another chat review, tests with your command, merges into a branch of the run and ends when all agree that the goal is reached. `--until-empty` goes on until the plan is used up and never where that could cost extra. Never pushes, never touches your branch, stops chats at their plan limit, and goes on after a crash with `consessus run resume`. `consessus order report` is how a chat says it is finished.
 - **`consessus preflight`: can these chats work without you?** Checks the permission mode of each chat and how much of its plan is used (Claude and Codex, read with CodexBar), against limits such as `--limit claude=60,codex=80`. It names what to change in which app and changes nothing. Usage that cannot be read is reported as unknown, never as unused.
