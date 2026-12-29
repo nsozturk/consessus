@@ -15,7 +15,7 @@
 - `consessus sessions`, run from an Antigravity chat, says how many Claude sessions match that chat's mode.
 - **An installable skill** for coding agents: `npx skills add nsozturk/consessus`.
 - **The full reference is now `docs/REFERENCE.md`**, so the README fits on the npm page, which cut it at 64 KB before.
-- **Guides on the website** for the questions people search: connecting Claude Code and Codex, Antigravity and OpenCode, brainstorming with several agents, and a comparison with similar tools.
+- **Guides on the website** for the questions people search: connecting Claude Code and Codex, Antigravity and OpenCode, Codex and Antigravity, how desktop agent messaging works, brainstorming with several agents, and comparisons with similar tools. Each also exists as Markdown.
 
 ### Fixed
 
