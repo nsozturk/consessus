@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { isPidAlive, listLiveSessions } from "./index.mjs";
 import { connectAntigravity, workspaceUris } from "./antigravity-delivery.mjs";
-import { sessionMode, modeHint } from "./permission-modes.mjs";
+import { modeMismatch, sessionMode, modeHint } from "./permission-modes.mjs";
 import { opencodeRegistration, readOpencodeService } from "./opencode-delivery.mjs";
 import { codexRecords, sanitizeProfile } from "./member-profile.mjs";
 import { discoverCodexRollouts } from "./codex-rollout.mjs";
@@ -192,7 +192,7 @@ export async function listSessions({ project, sources = defaultSources(), modeOf
 // Terminal controls, Unicode line breaks and bidi overrides would let a title rewrite or reorder the output.
 export const plainText = text => String(text ?? "").replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g, " ");
 
-export function formatSessions({ sessions, unavailable }) {
+export function formatSessions({ sessions, unavailable }, { caller } = {}) {
   const lines = sessions.length ? [] : ["No sessions found."];
   if (sessions.length) {
     const label = row => !row.mode || row.mode === "unknown" ? "-"
@@ -208,6 +208,11 @@ export function formatSessions({ sessions, unavailable }) {
   }
   for (const app of new Set(sessions.filter(row => row.asks === "always" || row.asks === "sometimes").map(row => row.app))) {
     lines.push(`${app}: a message may wait for approval there. ${modeHint(app)}`);
+  }
+  if (caller) {
+    const known = sessions.filter(row => row.app === "claude" && row.status !== "listener" && row.mode && row.mode !== "unknown");
+    const held = known.filter(row => modeMismatch(caller.fromMode, row.mode)).length;
+    if (known.length) lines.push(`From this ${caller.app} chat (${caller.mode}): ${known.length - held} Claude session(s) run in a matching mode, ${held} would hold a message for the owner's approval.`);
   }
   for (const { app, reason } of unavailable) lines.push(`${app}: not available (${plainText(reason)})`);
   return lines.join("\n") + "\n";

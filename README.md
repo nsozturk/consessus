@@ -469,7 +469,7 @@ OpenCode **desktop** sessions are not listed: the desktop app exposes no discove
 
 | App | What is read | Values shown |
 |---|---|---|
-| `claude` | The permission mode Claude Code wrote with the session's last prompt, from the end of the session's own transcript | `bypassPermissions`, `dontAsk`, `acceptEdits (may ask)`, `auto (may ask)`, `default (asks)`, `plan (asks)`; `-` when no prompt is near the end of the transcript |
+| `claude` | The permission mode Claude Code wrote with the session's last prompt, from the session's own transcript | `bypassPermissions`, `dontAsk`, `acceptEdits (may ask)`, `auto (may ask)`, `default (asks)`, `plan (asks)`; `-` when no prompt is near the end of the transcript |
 | `codex` | The chat's own approval policy when the desktop app has stored one, otherwise the app's current mode | `approval never`, `approval on-request (asks)`, `approval untrusted (asks)`, `approval on-failure (may ask)`, `full-access`, `guardian-approvals (may ask)` |
 | `antigravity` | The conversation's own permission preset when it has one, otherwise the preset in the app's settings | `turbo`, `auto (may ask)`, `default (may ask)`, `vetted (may ask)`, `request-review (asks)`, `none (asks)` |
 | `opencode` | The `permission` rules in the user's `opencode.json`; the same value is shown for every OpenCode session | `default (asks)` when there are no rules, `allow`, `ask (asks)`, `mixed (may ask)` |
@@ -494,7 +494,7 @@ A value is kept only when it is a plain name without spaces; anything else is sh
 ## Sending to a session of any app
 
 ```bash
-consessus send --to <app>:<id> --message <text> [--from-name <name>] [--from-mode prompting|bypass] [--read] [--timeout <seconds>]
+consessus send --to <app>:<id> --message <text> [--from-name <name>] [--from-mode prompting|bypass] [--allow-hold] [--read] [--timeout <seconds>]
 ```
 
 `<app>` is `claude`, `codex`, `antigravity` or `opencode`. `<id>` is a session id from `consessus sessions`, or a prefix of it with at least 6 characters that matches exactly one listed session of that app. The target is looked up in the same list that `consessus sessions` prints, so a session that is not listed (an OpenCode desktop session, or a Codex chat no window shows) cannot be addressed this way. A prefix that matches several sessions is refused with the matching ids. An id that matches no listed session is refused with `No listed session matches that id`. When an app's list could not be read, the error names it and the reason (`The claude sessions could not be listed (…), so the session may still be open`). For an `opencode:` target or an id that starts with `ses_`, it adds that OpenCode desktop sessions are not listed and how to reach one through a listener (`consessus agent --name <name> --inbox --opencode-session auto`). Without the app prefix, `send` is the Claude command described above. On this path only `--message`, `--from-name`, `--from-mode`, `--read` and `--timeout` are used; `--from-address`, `--from-session`, `--priority` and `--raw` are not. `--from-mode` matters for a Claude target only (see [Sending to Claude from outside a Claude session](#sending-to-claude-from-outside-a-claude-session)).
@@ -557,7 +557,9 @@ consessus send --to claude:<id> --message <text> --from-mode prompting
 - Which one is yours: an agent session that runs without asking (an auto-accept, turbo, full-access or bypass setting) declares `bypass`; a session that asks its owner before running tools declares `prompting`. The Claude app delivers a message whose declared mode matches the receiving session's own mode and holds one that differs until the owner approves it there. When that happens the result says so: `You declared --from-mode prompting, and that session runs in bypassPermissions`. Fix the declaration only if it was wrong; never declare `bypass` to get past a hold.
 - Without it the command stops with an explanation and sends nothing.
 - With it, Consessus registers the sender as a peer for the length of the send, sends with that identity, reads the receipt and removes the registration.
-- If the declared mode differs from the target session's mode, the Claude app may still hold the message for the owner's approval. That is the app's rule; Consessus reports `unconfirmed` with the note.
+- If the declared mode differs from the target session's mode, nothing is sent: the command stops and says what the owner can change in which app. `--allow-hold` sends it anyway, and the Claude app holds it until its owner approves it.
+- An Antigravity chat can leave `--from-mode` out: Consessus reads the chat's own preset (`turbo` is `bypass`, every other preset is `prompting`) and refuses a declaration that contradicts it.
+- The Claude mode is the one of the session's last prompt. After you change it, it shows with the next prompt there. A mode that cannot be read stops nothing.
 - Sends to a listener or a socket path are unchanged and need no mode. A plain `send` that passes a running listener's `--from-address` or `--from-session` is also sent as before. Inside a Claude session nothing changes.
 
 Known limits, not fixed in 1.0.1:

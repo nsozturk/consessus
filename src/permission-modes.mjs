@@ -83,3 +83,23 @@ export function sessionMode(app, id, options = {}) {
   if (app === "opencode") return opencodeMode(options);
   return UNKNOWN;
 }
+
+// The mode this command's own chat runs in, when it can be read: an Antigravity chat puts its id in the
+// environment of its shells and Antigravity records the preset. Another agent started from that shell inherits the
+// id but has a mode of its own, so any other agent's marker means "not known".
+const OTHER_AGENTS = ["CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CODEX_THREAD_ID", "CODEX_INTERNAL_ORIGINATOR_OVERRIDE", "OPENCODE_SESSION_ID"];
+export function callerMode({ env = process.env, modeOf = sessionMode } = {}) {
+  const conversation = env.ANTIGRAVITY_CONVERSATION_ID;
+  if (!conversation || OTHER_AGENTS.some(name => env[name])) return undefined;
+  const { mode, asks } = modeOf("antigravity", conversation);
+  return asks === "unknown" ? undefined : { app: "antigravity", mode, fromMode: asks === "never" ? "bypass" : "prompting" };
+}
+
+// Claude's rule, as measured: a message whose declared sender mode differs from the receiving session's own mode
+// is held for the owner's approval in the Claude app. Consessus only says so beforehand; it never picks the mode.
+export function modeMismatch(fromMode, sessionMode) {
+  if (fromMode === undefined || typeof sessionMode !== "string" || !sessionMode || sessionMode === "unknown") return undefined;
+  const receiving = sessionMode === "bypassPermissions" ? "bypass" : "prompting";
+  return receiving === fromMode ? undefined
+    : `You declared --from-mode ${fromMode}, and that session runs in ${sessionMode}: the Claude app holds such a message until its owner approves it. Declare the mode you really run in; never declare bypass unless you act without permission prompts.`;
+}

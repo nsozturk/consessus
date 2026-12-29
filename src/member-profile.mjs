@@ -1,6 +1,6 @@
 import os from "node:os";
 import path from "node:path";
-import { readClaudeTail } from "./claude-replies.mjs";
+import { claudeSessionMode, readClaudeTail } from "./claude-replies.mjs";
 
 // A profile says what a session is: its app, its model and, for Claude, its permission mode. Every value is
 // read from the app's own record, read-only and bounded. A value that cannot be read is "unknown", never guessed.
@@ -70,7 +70,8 @@ export async function codexRecords(ids, { home = process.env.CODEX_HOME || path.
 }
 
 // Claude Code writes the model on the assistant lines of a session's transcript and the permission mode on its
-// prompt lines. Only the end of the file is read, and of a line only these fields: never its text.
+// prompt lines. The model is looked for in the end of the file only, the mode as far back as its last prompt
+// (a long turn leaves it far behind). Of a line only these fields are used: never its text.
 const CLAUDE_TAIL = 2 * 1024 * 1024;
 export function claudeRecord({ sessionId, cwd, home, uid, bytes = CLAUDE_TAIL } = {}) {
   let lines;
@@ -90,6 +91,7 @@ export function claudeRecord({ sessionId, cwd, home, uid, bytes = CLAUDE_TAIL } 
     }
     if (found.mode === undefined && row.type === "user" && typeof row.permissionMode === "string") found.mode = row.permissionMode;
   }
+  if (found.mode === undefined && lines) found.mode = claudeSessionMode({ sessionId, cwd }, { home, uid });
   return found;
 }
 

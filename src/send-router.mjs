@@ -34,10 +34,10 @@ export function resolveTarget(query, sessions, unavailable = []) {
 
 export const defaultTransports = ({ openOpencode = openOpencodeDelivery, sendClaude = sendToClaude,
   queueCodex = queueCodexMessage, readRolloutReply = readCodexRolloutReply, findRollout = findCodexRollout } = {}) => ({
-  async claude(row, { message, fromName, fromMode }) {
+  async claude(row, { message, fromName, fromMode, allowHold }) {
     const session = { sessionId: row.id, cwd: row.path };
     // A socket write proves nothing. The session's own record does: "recorded" means Claude Code wrote our message down.
-    const sent = await sendClaude({ target: row.id, message, fromName, fromMode, status: row.status });
+    const sent = await sendClaude({ target: row.id, message, fromName, fromMode, allowHold, status: row.status });
     // The reader finds our own message by its id, so a turn that was already running cannot be mistaken for the answer.
     // A busy session takes the message into its running turn, so there is no turn of our own to read an answer from.
     const mismatch = sent.receipt === "recorded" ? undefined : modeMismatch(fromMode, row.mode);
@@ -88,7 +88,7 @@ export const defaultTransports = ({ openOpencode = openOpencodeDelivery, sendCla
   },
 });
 
-export async function sendToSession({ to, message, project, fromName = "consessus", fromMode, read = false, timeoutMs,
+export async function sendToSession({ to, message, project, fromName = "consessus", fromMode, allowHold = false, read = false, timeoutMs,
   list = listSessions, transports = defaultTransports() } = {}) {
   if (typeof message !== "string" || !message.trim()) throw new Error("A message is required");
   const listed = await list({ project });
@@ -96,7 +96,7 @@ export async function sendToSession({ to, message, project, fromName = "consessu
   const transport = transports[row.app];
   if (typeof transport !== "function") throw new Error(`${row.app} sessions cannot be reached by this version`);
   const frame = { type: "user", from_name: fromName, message: { content: message } };
-  const sent = await transport(row, { message, fromName, fromMode, frame, text: formatPeerData(frame) });
+  const sent = await transport(row, { message, fromName, fromMode, allowHold, frame, text: formatPeerData(frame) });
   const { readReply, ...outcome } = sent ?? {};
   const result = { app: row.app, id: row.id, path: row.path ?? null, ...outcome };
   // The mode is only reported. Changing it is the owner's own action in that app.

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { codexMode, antigravityMode, opencodeMode, modeHint } from "../src/permission-modes.mjs";
+import { callerMode, codexMode, antigravityMode, opencodeMode, modeHint } from "../src/permission-modes.mjs";
 
 const dir = () => fs.mkdtempSync(path.join(os.tmpdir(), "consessus-modes-"));
 const write = (file, text) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); return file; };
@@ -58,4 +58,17 @@ test("hints tell the owner where to change a mode and never offer to change it",
   assert.match(modeHint("codex"), /Full access/);
   assert.match(modeHint("antigravity"), /Turbo/);
   assert.match(modeHint("opencode"), /opencode\.json/);
+});
+
+test("the caller's mode is known only for an Antigravity chat that no other agent runs inside", () => {
+  const modeOf = asks => (app, id) => { assert.deepEqual([app, id], ["antigravity", "chat-1"]); return { mode: "m", asks }; };
+  const env = { ANTIGRAVITY_CONVERSATION_ID: "chat-1" };
+  assert.deepEqual(callerMode({ env, modeOf: modeOf("never") }), { app: "antigravity", mode: "m", fromMode: "bypass" });
+  assert.equal(callerMode({ env, modeOf: modeOf("always") }).fromMode, "prompting");
+  assert.equal(callerMode({ env, modeOf: modeOf("sometimes") }).fromMode, "prompting");
+  assert.equal(callerMode({ env, modeOf: modeOf("unknown") }), undefined);
+  assert.equal(callerMode({ env: {}, modeOf: modeOf("never") }), undefined);
+  for (const marker of ["CLAUDECODE", "CODEX_THREAD_ID", "OPENCODE_SESSION_ID"]) {
+    assert.equal(callerMode({ env: { ...env, [marker]: "1" }, modeOf: modeOf("never") }), undefined);
+  }
 });
