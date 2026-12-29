@@ -71,6 +71,7 @@ ${BOLD}COMMANDS:${RESET}
   ${CYAN}wait${RESET} --name <name>                   Print the next unread peer frame and exit
   ${CYAN}room${RESET} <command>                       Open a project room, join, approve, send, discuss, assign tasks, or set its lead
   ${CYAN}order${RESET} <app>:<id> --message <task>     Give a chat a task of yours that it may do without asking you again
+  ${CYAN}preflight${RESET} <app>:<id> ...               Can these chats work without you? Checks permission modes and plan usage
   ${CYAN}rename${RESET} --to <target> --name <name>    Live-rename a running session's title
 
 ${BOLD}OPTIONS:${RESET}
@@ -125,6 +126,11 @@ ${BOLD}OPTIONS:${RESET}
                               at most. Run it from your terminal, or let a chat run it when you asked for it there
     show <order-id>           What the record says: the task, its state, and whether it is meant for this chat
     revoke <order-id>         Withdraw it. The chat that recorded it or your own terminal only
+
+  ${GREEN}preflight:${RESET}
+    <app>:<id> ... | --project <dir>   The chats to check, by id or all of a folder
+    --limit claude=60,codex=80         Percent of the plan at which a chat of that app must stop
+    --json                             Exit code 0 when all can work without you, else 1. Changes nothing
 
   ${GREEN}wait:${RESET}
     --name <name>             Peer inbox name
@@ -398,6 +404,20 @@ async function handleOrder(args) {
   if (sent.status === "failed") { orders.revoke(order.id, by); process.exitCode = 1; }
   if (sent.warning) console.error(`Note: ${sent.warning}`);
   print({ order: order.id, until: order.until, ...sent });
+}
+
+async function handlePreflight(args) {
+  const { formatPreflight, parseLimits, preflight } = await import("../src/preflight.mjs");
+  const { resolveTarget } = await import("../src/send-router.mjs");
+  const names = args._.slice(1);
+  if (args.limit !== undefined && typeof args.limit !== "string") throw new Error("--limit looks like claude=60,codex=80");
+  const limits = parseLimits(args.limit);
+  if (names.length ? args.project !== undefined : typeof args.project !== "string") throw new Error("Use preflight <app>:<id> <app>:<id> ... or preflight --project <dir>");
+  // Claude's mode comes from the session's own transcript, which only the profile reader opens.
+  const listed = await listSessions({ ...(names.length ? {} : { project: args.project }), profileOf: readProfile });
+  const result = await preflight(names.length ? names.map(name => resolveTarget(name, listed.sessions, listed.unavailable)) : listed.sessions, { limits });
+  process.stdout.write(args.json ? JSON.stringify(result, null, 2) + "\n" : formatPreflight(result));
+  if (!result.ready) process.exitCode = 1;
 }
 
 async function handleRename(args) {
@@ -696,6 +716,9 @@ async function main() {
       await handleRoomCommand(args);
       break;
     }
+    case "preflight":
+      await handlePreflight(args);
+      break;
     case "order":
       await handleOrder(args);
       break;

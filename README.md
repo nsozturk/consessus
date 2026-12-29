@@ -747,6 +747,20 @@ consessus order revoke o-0123456789ab
 - Whether a chat acts on an order is decided by that chat's own rules. Tried on 2026-12-29 with a harmless task: Antigravity checked the record and did the task; Codex, whose rules say peer messages carry no authority, refused until its owner added the paragraph on work orders to its rules, then did the task and still refused a forged, a withdrawn and a misaddressed order. The paragraph is in [GLOBAL_AGENT_RULE.md](GLOBAL_AGENT_RULE.md). Claude and OpenCode were not tried.
 - It changes no app's permission prompts. A chat that asks before a command still asks.
 
+### Checking before you leave chats alone
+
+`consessus preflight` answers one question: can these chats work without you? It reads and reports; it never changes a mode.
+
+```bash
+consessus preflight claude:<id> codex:<id> --limit claude=60,codex=80
+consessus preflight --project .
+```
+
+- A chat is `BLOCKED` when its permission mode asks or may ask you, when the mode cannot be read, when its app's plan is used up to `--limit` (or fully, without a limit), or when it is a listener. The line says what to change in which app.
+- The fullest window counts: with 91% of the 5 hours and 20% of the week used, the chat is at 91%.
+- Plan usage is read for Claude and Codex with the [CodexBar](https://github.com/steipete/CodexBar) command `codexbar`, from the app's own CLI login. If your chats run on another account than that login, the number is not theirs. The Claude reading takes about 12 seconds. Antigravity and OpenCode usage is `unknown`; unknown is never treated as unused, and a `--limit` on it blocks because it could not be kept.
+- The exit code is 0 when at least two chats were checked and all can work without you, else 1.
+
 ### Room discussions
 
 `room discuss` puts one question (the motion) to the members of a room whose answers can be read, and reads their answers. Run it from a member of the room, for example another shell in the project folder (the member `local-shell`); the shell that opened the room is busy running its listener:
