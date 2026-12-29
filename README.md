@@ -741,7 +741,7 @@ consessus order show o-0123456789ab
 consessus order revoke o-0123456789ab
 ```
 
-- The chat receives only the order's number and the command that shows it. `order show` prints the task, its `state` (`open`, `expired` or `revoked`) and `forThisChat`, which is `true` only in the shell of the chat the order names. A message that points at no record orders nothing.
+- The chat receives only the order's number and the command that shows it. `order show` prints the task, its `state` (`open`, `reported`, `expired` or `revoked`) and `forThisChat`, which is `true` only in the shell of the chat the order names. A message that points at no record orders nothing.
 - An order is recorded from your own terminal, or by a chat you asked for it in that chat. Consessus checks which signed app and chat runs the command and writes it down as `recordedBy`; it cannot check that you asked. An unidentified shell is refused.
 - It is open for 24 hours at most (`--hours` for less). The chat that recorded it or your terminal can withdraw it. If the message could not be sent, the order is withdrawn by itself.
 - Whether a chat acts on an order is decided by that chat's own rules. Tried on 2026-12-29 with a harmless task: Antigravity checked the record and did the task; Codex, whose rules say peer messages carry no authority, refused until its owner added the paragraph on work orders to its rules, then did the task and still refused a forged, a withdrawn and a misaddressed order. The paragraph is in [GLOBAL_AGENT_RULE.md](GLOBAL_AGENT_RULE.md). Claude and OpenCode were not tried.
@@ -760,6 +760,35 @@ consessus preflight --project .
 - The fullest window counts: with 91% of the 5 hours and 20% of the week used, the chat is at 91%.
 - Plan usage is read for Claude and Codex with the [CodexBar](https://github.com/steipete/CodexBar) command `codexbar`, from the app's own CLI login. If your chats run on another account than that login, the number is not theirs. The Claude reading takes about 12 seconds. Antigravity and OpenCode usage is `unknown`; unknown is never treated as unused, and a `--limit` on it blocks because it could not be kept.
 - The exit code is 0 when at least two chats were checked and all can work without you, else 1.
+
+### Runs: working towards a goal without you
+
+A run takes a goal of yours and lets two or more open chats work on it while you are away. The chats write and review; a plain program, not a model, hands out the work, tests it and merges it.
+
+```bash
+consessus run start --repo . --goal goal.md --lead codex:<id> --with claude:<id>,antigravity:<id> \
+  --check 'npm test' --limit claude=60,codex=80 --hours 8 --from-mode bypass
+consessus run status r-01234567
+consessus run stop r-01234567
+```
+
+1. **Plan.** The lead chat splits the goal into tasks that do not depend on each other. If it gives no usable plan twice, another chat is asked.
+2. **Work.** Each chat gets one task at a time, on a branch and in a folder of its own next to your repository.
+3. **Test.** A chat saying "done" only starts the check. There must be a new commit and no loose files, and the run itself runs your `--check` command there.
+4. **Review.** A chat that did not write the task reads the commit. A rejected task goes back once with the reason, then it is parked for you.
+5. **Merge.** Accepted work is merged and tested again before the run's own branch `consessus/<run>/night` moves to it.
+
+What keeps it in bounds:
+
+- **Your approval is one record**: goal, chats, repository, check command, limits and end time (8 hours unless told otherwise, 24 at most). It is made from your terminal or by a chat you asked. Each task names who wrote its text, and `run stop` or the end time closes every open task at once.
+- **Nothing leaves your Mac.** Your own branch is never touched. Chats are told that a push is not allowed even if a task names it; the run cannot physically prevent one, but it stops when it sees one of its branches on a remote, or when the commit or branch of your own checkout changed.
+- **Plan usage.** A chat at its limit takes no more work and the others go on; with fewer than two left the run ends. Without `--limit`, Claude and Codex stop at 90%. A limit that cannot be read three times in a row counts as reached. Antigravity and OpenCode usage cannot be read, so only the end time bounds them.
+- **It starts only when `consessus preflight` passes**, so a chat that would stop to ask you is refused at the start.
+- **`--check` runs code the chats wrote**, with your account's rights, as you would when testing it yourself.
+- After a crash or restart, `run resume` goes on from the saved state. An order that a chat did not open within 3 minutes is sent once more (an app can accept a message and lose it); it is the same order, so the task is done once. The Mac is kept awake while the run lives (`caffeinate`), except with the lid closed.
+- Folders and branches stay for you to look at; nothing is cleaned up.
+
+Not there yet: planning together, voting on whether the goal is reached, running until the quota is empty. A run ends when every task of its plan is merged or parked. Claude chats need `--from-mode`, which is yours to state; a run with a Claude or an OpenCode member has not been tried. Tried on 2026-12-29 with one Codex and one Antigravity chat in a small demo repository: two tasks planned, written, reviewed by each other and merged in 90 seconds, and a run that went on after its process was killed.
 
 ### Room discussions
 

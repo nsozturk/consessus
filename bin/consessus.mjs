@@ -16,6 +16,7 @@ import { openOpencodeDelivery } from "../src/opencode-delivery.mjs";
 import { openAntigravityDelivery } from "../src/antigravity-delivery.mjs";
 import { checkVersions, formatDoctor } from "../src/doctor.mjs";
 import { probeChannels, codexBundleCheck, formatProbe } from "../src/compat.mjs";
+import { fileURLToPath } from "node:url";
 import { listSessions, formatSessions } from "../src/sessions.mjs";
 import { readProfile } from "../src/member-profile.mjs";
 import { watchSessions, formatWatchEvent } from "../src/watch.mjs";
@@ -72,6 +73,7 @@ ${BOLD}COMMANDS:${RESET}
   ${CYAN}room${RESET} <command>                       Open a project room, join, approve, send, discuss, assign tasks, or set its lead
   ${CYAN}order${RESET} <app>:<id> --message <task>     Give a chat a task of yours that it may do without asking you again
   ${CYAN}preflight${RESET} <app>:<id> ...               Can these chats work without you? Checks permission modes and plan usage
+  ${CYAN}run${RESET} start|status|stop|resume            Let chats work towards a goal without you: plan, work, review, merge
   ${CYAN}rename${RESET} --to <target> --name <name>    Live-rename a running session's title
 
 ${BOLD}OPTIONS:${RESET}
@@ -125,12 +127,22 @@ ${BOLD}OPTIONS:${RESET}
                               Records the task in your own files and sends the chat only its number. Open for 24 hours
                               at most. Run it from your terminal, or let a chat run it when you asked for it there
     show <order-id>           What the record says: the task, its state, and whether it is meant for this chat
+    report <order-id> --message <text> | --file <path>
+                              Say it is finished. Only the chat the order is for, once
     revoke <order-id>         Withdraw it. The chat that recorded it or your own terminal only
 
   ${GREEN}preflight:${RESET}
     <app>:<id> ... | --project <dir>   The chats to check, by id or all of a folder
     --limit claude=60,codex=80         Percent of the plan at which a chat of that app must stop
     --json                             Exit code 0 when all can work without you, else 1. Changes nothing
+
+  ${GREEN}run:${RESET}
+    start --repo <dir> --goal <file> --lead <app>:<id> --with <app>:<id>[,...] --check '<command>'
+          [--limit claude=60,codex=80] [--hours <n>] [--tasks <n>] [--from-mode bypass]
+                              The lead plans, the chats work on branches of their own, another chat reviews, and the
+                              run tests with --check and merges into its own branch. Never pushes. 8 hours unless
+                              told otherwise, 24 at most; stops a chat at 90% of its plan without --limit
+    status <id> | stop <id> | resume <id>
 
   ${GREEN}wait:${RESET}
     --name <name>             Peer inbox name
@@ -384,6 +396,11 @@ async function handleOrder(args) {
   const [{ createRoomIdentity }, { hasOwnerTty }, { resolveTarget }] = await Promise.all([
     import("../src/room-identity.mjs"), import("../src/room-cli.mjs"), import("../src/send-router.mjs")]);
   const by = orderCaller({ hostKind: await createRoomIdentity().callerApp(), ownerTerminal: hasOwnerTty() });
+  if (action === "report") {
+    const { readFileSync } = await import("node:fs");
+    orders.report(id, by, typeof args.file === "string" ? readFileSync(args.file, "utf8") : args.message);
+    return print({ order: id, reported: true });
+  }
   if (action === "revoke") { orders.revoke(id, by); return print(orders.show(id)); }
   if (!/^(claude|codex|antigravity|opencode):/.test(String(action))) throw new Error("Use order <app>:<id> --message <task>, order show <id> or order revoke <id>");
   const number = key => args[key] === undefined ? undefined : typeof args[key] === "string" ? Number(args[key]) : NaN;
@@ -418,6 +435,13 @@ async function handlePreflight(args) {
   const result = await preflight(names.length ? names.map(name => resolveTarget(name, listed.sessions, listed.unavailable)) : listed.sessions, { limits });
   process.stdout.write(args.json ? JSON.stringify(result, null, 2) + "\n" : formatPreflight(result));
   if (!result.ready) process.exitCode = 1;
+}
+
+async function handleRunCommand(args) {
+  const [{ handleRun }, { createRoomIdentity }, { hasOwnerTty }] = await Promise.all([
+    import("../src/run-cli.mjs"), import("../src/room-identity.mjs"), import("../src/room-cli.mjs")]);
+  return handleRun(args, { entry: fileURLToPath(import.meta.url), list: () => listSessions({ profileOf: readProfile }),
+    hostKind: () => createRoomIdentity().callerApp(), ownerTerminal: hasOwnerTty });
 }
 
 async function handleRename(args) {
@@ -718,6 +742,9 @@ async function main() {
     }
     case "preflight":
       await handlePreflight(args);
+      break;
+    case "run":
+      await handleRunCommand(args);
       break;
     case "order":
       await handleOrder(args);
